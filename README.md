@@ -16,6 +16,7 @@ Open the file in Roblox Studio and press Play. To save progress, publish the pla
 | Drift, release for a boost | Space | RB / B | DRIFT |
 | Nitro | Shift / E | A / X | NITRO |
 | Back on the road | R | Y | RESET |
+| Horn, once you own one | H | left stick click | HORN |
 | Garage pages / start | mouse | LB, RB / X | tap |
 | Watching: change car / leave | A, D / G | LB, RB / B | tap |
 | Skip the tutorial | T | D-pad up | SKIP |
@@ -32,13 +33,18 @@ Open the file in Roblox Studio and press Play. To save progress, publish the pla
 - Sounds: `src/shared/Sounds.luau`, see `SOUNDS.md`
 - Badges: create them in the Creator Hub, then paste the ids into `Config.Badges` (0 means "not made yet";
   players who already earned one get it on their next visit)
+- Horns: each of the eight shows up in the shop once its `Horn...` slot in `Sounds.luau` has a sound
 - Daily rewards, leaderboard size and everything else you may want to tune: `src/shared/Config.luau`
 
 Joining while a race runs: JOIN IN takes over a bot's car (while it has a full lap to go; pay is by the share
 driven, and it cannot count as a win), WATCH follows any car.
 
+Shop: paints, trails, roof ornaments, finish effects and horns are looks only; the shop sells no new performance
+parts. Every race pays its scrap a second time as experience; some looks need a driver level (`Config.Levels`,
+`Level` in `Config.Shop`). Three daily goals (`Config.Goals`) are picked per player and pay out with the race.
+
 Analytics (Creator Hub > Analytics): custom events `Joined`, `RaceStart`, `RaceJoinedLate`, `RaceFinish` (value =
-place), `RaceTimeout`, `RaceQuit` (value = race second), `Left` (value = seconds played); the Scrap economy with all
+place), `RaceTimeout`, `RaceQuit` (value = race second), `LevelUp` (value = level), `Left` (value = seconds played); the Scrap economy with all
 earnings and purchases; a first-visit funnel.
 
 ## Tests (need [Lune](https://github.com/lune-org/lune))
@@ -51,6 +57,7 @@ earnings and purchases; a first-visit funnel.
     lune run tests/driving   reset, falls and other physics rules
     lune run tests/layout    no overlaps and readable text on seven screen sizes, chat included
     lune run tests/launch    joining late, watching, tutorial, daily reward, badges, leaderboards, analytics
+    lune run tests/progress  old saves, prices, levels, daily goals, looks and horns
     lune run tests/garage    namesakes, sounds and music, gamepad, switching devices
 
 `tests/fakeRoblox.luau` is the stand-in for Roblox that these run on.

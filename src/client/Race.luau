@@ -68,7 +68,7 @@ function Race:build(car)
 	model:addEffects(car)
 	model:setLoadout(0)
 	if car.id ~= self.me then
-		model:nameTag(car.name, car.human and UI.Good or UI.Text)
+		model:nameTag((car.level and `[{car.level}] ` or "") .. car.name, car.human and UI.Good or UI.Text)
 	end
 	self.models[car.id] = model
 end
@@ -92,7 +92,10 @@ end
 function Race:newDriver(e)
 	local car, info = self.roster[e.car], self.info[e.car]
 	car.name, car.human, car.key = e.name, e.human, e.key
-	car.paint, car.trail = e.paint or car.paint, e.trail or car.trail
+	car.level = nil -- a bot has none
+	for key, value in e.look or {} do
+		car[key] = value
+	end
 	if e.human then
 		info.steals, info.best = e.steals, e.best
 	end
@@ -186,6 +189,14 @@ function Race:event(e)
 		Pickups.taken(e.id)
 	elseif e.type == "PickupBack" then
 		Pickups.back(e.id)
+	elseif e.type == "Horn" then
+		local a, b = self.predict.byId[e.car], self.predict.byId[self.view]
+		if a and b then
+			local far = math.sqrt((a.state.x - b.state.x) ^ 2 + (a.state.z - b.state.z) ^ 2)
+			if far < Config.Horn.Hearing then
+				Audio.play("Horn" .. e.horn, 1 - far / Config.Horn.Hearing)
+			end
+		end
 	elseif e.type == "Ready" then
 		self.taking = true
 		self:watch(e.car)
@@ -207,6 +218,7 @@ function Race:event(e)
 	elseif e.type == "Finish" then
 		self.info[e.car].finishTime, self.info[e.car].place = e.time, e.position
 		Hud.feed(`{self:name(e.car)} finished {UI.place(e.position)}`, e.car == me and UI.Gold or UI.Text)
+		self.models[e.car]:celebrate(self.roster[e.car].finish)
 		if e.car == me then
 			self.finished = true
 			if self.tutorial then

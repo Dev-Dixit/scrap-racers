@@ -62,7 +62,12 @@ local function skipLessons()
 	end
 end
 mount(Hud, { watch = watchNext, leave = stopWatching, skip = skipLessons })
-mount(Controls)
+local function honk()
+	if race and race.me and not held and profile and profile.horn ~= "None" then
+		Net.Action:FireServer("Horn")
+	end
+end
+mount(Controls, honk)
 mount(Garage, function(...)
 	Net.Action:FireServer(...)
 end)
@@ -92,6 +97,8 @@ UserInputService.InputBegan:Connect(function(item, handled)
 		end
 	elseif key == K.T or key == K.DPadUp then
 		skipLessons()
+	elseif key == K.H or key == K.ButtonL3 then
+		honk()
 	end
 end)
 Controls.onDevice(function(device)
@@ -104,7 +111,7 @@ local function refreshDisplay()
 	if not profile or race then
 		return
 	end
-	local key = profile.paint .. profile.trail .. profile.part
+	local key = profile.paint .. profile.trail .. profile.part .. profile.topper
 	if display and displayKey == key then
 		return
 	end
@@ -175,6 +182,7 @@ end
 function on.Profile(new)
 	profile = new
 	Garage.setProfile(new)
+	Controls.hasHorn(new.horn ~= "None")
 	refreshDisplay()
 end
 function on.Saving(state)
@@ -210,10 +218,16 @@ function on.Reward(info)
 	reward = info
 	if race and not held then
 		Hud.feed(`+{info.total} scrap`, UI.Gold)
+		if info.levelUp then
+			Hud.feed(`Driver level {info.levelUp}!`, UI.Good)
+		end
 	end
 end
 function on.Daily(offer)
 	Garage.daily(offer)
+end
+function on.Goals(goals)
+	Garage.goals(goals)
 end
 function on.Boards(boards)
 	Garage.boards(boards)

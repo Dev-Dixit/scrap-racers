@@ -97,6 +97,7 @@ end
 
 for i, screen in SCREENS do
 	local cloud = Fake.cloud()
+	cloud.data.u1 = { version = 1, scrap = 99999, horns = { Beep = true }, horn = "Beep", xp = 9000 }
 	local server = Fake.server({ cloud = cloud, jobId = "layout" .. i })
 	local people = {}
 	for id = 1, 8 do
@@ -114,6 +115,11 @@ for i, screen in SCREENS do
 		readable(screen, client, "garage")
 		Fake.press(client, "PARTS")
 		readable(screen, client, "parts")
+		for _, page in { "EXTRAS", "GOALS" } do
+			Fake.press(client, page)
+			check(screen, client, page)
+			readable(screen, client, page)
+		end
 		local longest = {}
 		for place = 1, 10 do
 			longest[place] = { name = "WWWWWWWWWWWWWWWWWWWW", value = 100000 }
@@ -132,6 +138,7 @@ for i, screen in SCREENS do
 	end
 	Fake.run(2.5)
 	H.test(screen.name .. ": race", function()
+		H.ok(client.gui.TouchControls.Root.Horn.Visible, "a horn button for those who have a horn")
 		local flying = function(item) -- big short-lived words may cross anything
 			return item:IsA("TextLabel")
 		end

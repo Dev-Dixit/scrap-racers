@@ -10,7 +10,7 @@ local input = { throttle = 0, steer = 0, drift = false, nitro = false, reset = f
 local touch = { left = false, right = false, brake = false, drift = false, nitro = false }
 local keySteer = 0
 local resetWanted = false
-local gui
+local gui, horn
 local wanted = false -- a race is on, so touch buttons may show
 local device = "keyboard" -- or "gamepad", "touch"
 local listeners = {}
@@ -152,7 +152,7 @@ local function pad(root, name, text, position, size, color)
 	end)
 end
 
-function Controls.mount(parent)
+function Controls.mount(parent, onHorn)
 	local screen, root, scale = UI.screen("TouchControls", 5)
 	gui = screen
 	gui.Enabled = false
@@ -168,11 +168,21 @@ function Controls.mount(parent)
 		resetWanted = true
 	end)
 	UI.stroke(UI.Muted, 2).Parent = again
+	horn = UI.button({
+		Name = "Horn", Text = "HORN", Font = UI.Big, TextSize = 18, Size = UDim2.fromOffset(78, 42), Position = UDim2.new(1, -322, 1, -164),
+		BackgroundColor3 = UI.Plate, BackgroundTransparency = 0.35, Visible = false, Parent = root,
+	}, onHorn)
+	UI.stroke(UI.Gold, 2).Parent = horn
 	gui.Parent = parent
 	return root, scale
 end
 
 function Controls.layout() end
+
+-- the horn button is only there for cars that have one
+function Controls.hasHorn(on)
+	horn.Visible = on
+end
 
 function Controls.show(on)
 	wanted = on

@@ -215,6 +215,50 @@ Config.Tutorial = {
 	NitroTime = 0.6, -- how long nitro must burn
 }
 
+-- A level costs First experience, and Growth more for every level after it.
+Config.Levels = {
+	First = 150,
+	Growth = 50,
+	Max = 50,
+	OldRace = 95, -- experience per race for saves from before levels existed
+}
+
+-- Daily goals: one from each list per player and day. Only completed races count. Days change at 00:00 UTC.
+-- Stat is counted during a race by Match:tally.
+Config.Goals = {
+	{
+		Pay = 25,
+		Choices = {
+			{ Id = "Races2", Stat = "races", Need = 2, Text = "Finish 2 races" },
+			{ Id = "Crates15", Stat = "pickups", Need = 15, Text = "Pick up 15 parts or crates" },
+			{ Id = "Drift20", Stat = "drift", Need = 20, Text = "Drift for 20 seconds" },
+		},
+	},
+	{
+		Pay = 35,
+		Choices = {
+			{ Id = "Steal5", Stat = "steals", Need = 5, Text = "Knock off 5 parts" },
+			{ Id = "Podium2", Stat = "podium", Need = 2, Text = "Finish in the top 3 twice" },
+			{ Id = "Boost10", Stat = "boosts", Need = 10, Text = "Get 10 drift boosts" },
+			{ Id = "Alley2", Stat = "alley", Need = 2, Text = "Brave the crusher alley twice" },
+		},
+	},
+	{
+		Pay = 45,
+		Choices = {
+			{ Id = "Win1", Stat = "wins", Need = 1, Text = "Win a race" },
+			{ Id = "Steal12", Stat = "steals", Need = 12, Text = "Knock off 12 parts" },
+			{ Id = "Races5", Stat = "races", Need = 5, Text = "Finish 5 races" },
+		},
+	},
+}
+
+Config.Horn = {
+	Cooldown = 1.5,
+	Hearing = 260, -- studs at which a horn fades out
+}
+
+-- Looks only, all of it, except StartPartPrice. Level: the driver level needed to buy the item.
 Config.Shop = {
 	Paint = {
 		{ Id = "Rust", Name = "Rust Bucket", Price = 0, Color = { 178, 84, 40 } },
@@ -226,6 +270,18 @@ Config.Shop = {
 		{ Id = "Plum", Name = "Dusk Plum", Price = 180, Color = { 116, 54, 128 } },
 		{ Id = "Coal", Name = "Coal Dust", Price = 240, Color = { 38, 36, 40 } },
 		{ Id = "Copper", Name = "Polished Copper", Price = 400, Color = { 205, 118, 70 }, Shiny = true },
+		{ Id = "Wasp", Name = "Wasp", Price = 150, Color = { 226, 170, 40 }, Second = { 38, 36, 40 }, Level = 2 },
+		{ Id = "Sunset", Name = "Sunset", Price = 180, Color = { 230, 110, 50 }, Second = { 116, 54, 128 }, Level = 3 },
+		{ Id = "Mint", Name = "Mint Cream", Price = 220, Color = { 150, 214, 186 }, Second = { 236, 226, 204 }, Level = 4 },
+		{ Id = "Sheriff", Name = "Sheriff", Price = 260, Color = { 236, 232, 224 }, Second = { 38, 40, 52 }, Level = 5 },
+		{ Id = "Candy", Name = "Candy Stripe", Price = 320, Color = { 228, 92, 130 }, Second = { 244, 232, 226 }, Level = 7 },
+		{ Id = "Toxic", Name = "Toxic", Price = 380, Color = { 150, 210, 40 }, Second = { 46, 48, 44 }, Level = 9 },
+		{ Id = "Ocean", Name = "Deep Sea", Price = 450, Color = { 30, 84, 130 }, Second = { 70, 190, 190 }, Level = 11 },
+		{ Id = "Silver", Name = "Silver", Price = 520, Color = { 190, 194, 200 }, Shiny = true, Level = 13 },
+		{ Id = "Ruby", Name = "Ruby", Price = 620, Color = { 176, 24, 52 }, Shiny = true, Level = 15 },
+		{ Id = "Emerald", Name = "Emerald", Price = 750, Color = { 22, 130, 84 }, Shiny = true, Level = 18 },
+		{ Id = "Midnight", Name = "Midnight Gold", Price = 900, Color = { 28, 28, 40 }, Second = { 214, 168, 60 }, Shiny = true, Level = 21 },
+		{ Id = "Gold", Name = "Solid Gold", Price = 1250, Color = { 232, 184, 62 }, Shiny = true, Level = 25 },
 	},
 	Trail = {
 		{ Id = "None", Name = "Plain Dust", Price = 0, Color = { 214, 160, 110 } },
@@ -234,6 +290,46 @@ Config.Shop = {
 		{ Id = "Violet", Name = "Violet Smoke", Price = 160, Color = { 180, 100, 255 } },
 		{ Id = "Ice", Name = "Cold Chrome", Price = 220, Color = { 170, 220, 255 } },
 		{ Id = "Rose", Name = "Rose Flare", Price = 300, Color = { 255, 80, 140 } },
+		{ Id = "Lime", Name = "Lime Fizz", Price = 240, Color = { 170, 240, 60 }, Level = 4 },
+		{ Id = "Ink", Name = "Ink Cloud", Price = 320, Color = { 40, 36, 60 }, Level = 7 },
+		{ Id = "Sky", Name = "Clear Sky", Price = 420, Color = { 70, 160, 255 }, Level = 10 },
+		{ Id = "Blood", Name = "Red Mist", Price = 520, Color = { 220, 30, 30 }, Level = 14 },
+		{ Id = "Pearl", Name = "Pearl", Price = 650, Color = { 255, 240, 250 }, Level = 18 },
+		{ Id = "Golddust", Name = "Gold Dust", Price = 850, Color = { 255, 200, 60 }, Level = 23 },
+	},
+	-- sits on the roof; built in client/Toppers.luau
+	Topper = {
+		{ Id = "None", Name = "Bare roof", Price = 0 },
+		{ Id = "Cone", Name = "Traffic Cone", Price = 60 },
+		{ Id = "Flag", Name = "Pennant", Price = 80 },
+		{ Id = "Cactus", Name = "Cactus", Price = 100, Level = 2 },
+		{ Id = "Duck", Name = "Rubber Duck", Price = 160, Level = 4 },
+		{ Id = "Skull", Name = "Bull Skull", Price = 220, Level = 6 },
+		{ Id = "Propeller", Name = "Propeller Hat", Price = 330, Level = 9 },
+		{ Id = "Saucer", Name = "Flying Saucer", Price = 550, Level = 14 },
+		{ Id = "Crown", Name = "Scrap Crown", Price = 2500, Level = 30 },
+	},
+	-- everybody sees it when the car crosses the finish line
+	Finish = {
+		{ Id = "None", Name = "Plain finish", Price = 0 },
+		{ Id = "Confetti", Name = "Confetti", Price = 150, Color = { 255, 90, 140 }, Second = { 90, 220, 255 }, Style = "Shower", Level = 3 },
+		{ Id = "Sparks", Name = "Welder's Joy", Price = 250, Color = { 255, 240, 180 }, Second = { 255, 130, 30 }, Style = "Burst", Level = 5 },
+		{ Id = "Smoke", Name = "Smoke Show", Price = 350, Color = { 150, 100, 220 }, Second = { 60, 40, 90 }, Style = "Cloud", Level = 8 },
+		{ Id = "Bubbles", Name = "Oasis Spray", Price = 500, Color = { 90, 230, 220 }, Second = { 230, 255, 250 }, Style = "Shower", Level = 12 },
+		{ Id = "Inferno", Name = "Inferno", Price = 750, Color = { 255, 170, 40 }, Second = { 220, 30, 10 }, Style = "Cloud", Level = 17 },
+		{ Id = "Goldrush", Name = "Gold Rush", Price = 1000, Color = { 255, 215, 90 }, Second = { 255, 170, 20 }, Style = "Burst", Level = 22 },
+	},
+	-- each needs a sound: "Horn" .. Id in Sounds.luau. Horns without one are not offered.
+	Horn = {
+		{ Id = "None", Name = "No horn", Price = 0 },
+		{ Id = "Beep", Name = "Beep Beep", Price = 60 },
+		{ Id = "Bulb", Name = "Clown Bulb", Price = 100 },
+		{ Id = "Truck", Name = "Truck", Price = 150, Level = 3 },
+		{ Id = "Bell", Name = "Diner Bell", Price = 200, Level = 5 },
+		{ Id = "Goat", Name = "Goat", Price = 260, Level = 8 },
+		{ Id = "Bugle", Name = "Bugle", Price = 330, Level = 11 },
+		{ Id = "Train", Name = "Steam Train", Price = 400, Level = 15 },
+		{ Id = "Siren", Name = "Old Siren", Price = 500, Level = 20 },
 	},
 	-- Starting parts are bought once; you may equip one of them
 	StartPartPrice = {

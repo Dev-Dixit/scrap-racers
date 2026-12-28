@@ -9,6 +9,7 @@ local Shared = ReplicatedStorage.Shared
 local Net = ReplicatedStorage.Net
 local Config = require(Shared.Config)
 local Layout = require(Shared.Layout)
+local Levels = require(Shared.Levels)
 local Protocol = require(Shared.Protocol)
 local Builder = require(script.Parent.World.Builder)
 local Match = require(script.Parent.Match)
@@ -38,6 +39,7 @@ type Seat = {
 	watching: number?, -- the car a spectator looks at
 	since: number, -- when they joined the server
 	queue: any,
+	nextHorn: number,
 	taking: boolean, -- about to take over a bot's car
 	allowAction: (number) -> boolean,
 	allowInput: (number) -> boolean,
@@ -88,7 +90,7 @@ local function sendLobby(filter: ((Seat) -> boolean)?)
 	local list = {}
 	local seated = each(everyone)
 	for _, seat in seated do
-		table.insert(list, { id = seat.player.UserId, name = seat.player.DisplayName, ready = seat.ready, racing = seat.racing })
+		table.insert(list, { id = seat.player.UserId, name = seat.player.DisplayName, ready = seat.ready, racing = seat.racing, level = seat.profile and (Levels.of(seat.profile.xp)) or nil })
 	end
 	local message = {
 		phase = phase,
@@ -136,6 +138,7 @@ local function sendProfile(seat: Seat)
 	updateStats(seat)
 	send(seat.player, "Profile", seat.profile)
 	send(seat.player, "Daily", Profile.daily(seat.profile, today()))
+	send(seat.player, "Goals", Profile.goalsFor(seat.profile, today(), seat.player.UserId))
 	send(seat.player, "Saving", seat.unsaved and "off" or "ready")
 end
 
@@ -184,6 +187,8 @@ local function pay(car: any, position: number, finished: boolean)
 		share = match:share(car),
 	}
 	local reward, lines = Rewards.forRace(result)
+	local tally = match:tally(car, position, finished)
+	local total, levelUp = reward, nil
 	change(seat, function(profile)
 		if not result.firstRace and profile.races == 0 then -- only known now that the save is here
 			result.firstRace = true
@@ -192,12 +197,23 @@ local function pay(car: any, position: number, finished: boolean)
 		if finished and profile.races == 0 then
 			Analytics.firstVisit(seat.player, 3)
 		end
+		local before = Levels.of(profile.xp)
 		-- only a race driven from start to flag can be a win
 		Profile.addRace(profile, reward, finished and result.share == 1 and position or 0, steals, bestLap)
 		Analytics.earned(seat.player, reward, profile.scrap, false, "Race")
+		local after = Levels.of(profile.xp)
+		if after > before then
+			levelUp = after
+			Analytics.event(seat.player, "LevelUp", after)
+		end
+		for _, amount in Profile.countGoals(profile, today(), seat.player.UserId, tally) do
+			table.insert(lines, { label = "Daily goal", amount = amount })
+			total += amount
+			Analytics.earned(seat.player, amount, profile.scrap, true, "Goal")
+		end
 	end)
 	Analytics.event(seat.player, finished and "RaceFinish" or "RaceTimeout", position)
-	send(seat.player, "Reward", { total = reward, lines = lines, position = position })
+	send(seat.player, "Reward", { total = total, lines = lines, position = position, levelUp = levelUp })
 	if seat.profile then
 		sendProfile(seat)
 		task.spawn(save, seat, false)
@@ -223,8 +239,7 @@ local function startRace(starters: { Seat })
 			human = true,
 			key = seat.player.UserId,
 			startPart = look.part ~= "" and look.part or nil,
-			paint = look.paint,
-			trail = look.trail,
+			look = Profile.look(look),
 			getInput = function()
 				return seat.queue:pop()
 			end,
@@ -234,13 +249,17 @@ local function startRace(starters: { Seat })
 	random:Shuffle(names)
 	local styles = table.clone(Config.BotStyles)
 	random:Shuffle(styles)
-	local paints = Config.Shop.Paint
+	local paints = {} -- bots leave the paints that need a level to those who earned them
+	for _, item in Config.Shop.Paint do
+		if not item.Level then
+			table.insert(paints, item)
+		end
+	end
 	for i = #entrants + 1, Config.Match.MaxCars do
 		table.insert(entrants, {
 			name = names[i],
 			style = styles[(i - 1) % #styles + 1],
-			paint = paints[random:NextInteger(1, #paints)].Id,
-			trail = "None",
+			look = { paint = paints[random:NextInteger(1, #paints)].Id, trail = "None" },
 			startPart = nil,
 		})
 	end
@@ -258,7 +277,10 @@ local function startRace(starters: { Seat })
 			if event.type == "Roster" then
 				local entry = roster[event.car]
 				entry.name, entry.human, entry.key = event.name, event.human, event.key
-				entry.paint, entry.trail = event.paint or entry.paint, event.trail or entry.trail
+				entry.level = nil -- a bot has none
+				for key, value in event.look or {} do
+					entry[key] = value
+				end
 			end
 			for _, seat in each(seesRace) do
 				send(seat.player, "Match", event)
@@ -272,8 +294,10 @@ local function startRace(starters: { Seat })
 	for i, entrant in entrants do
 		roster[i] = {
 			id = i, name = entrant.name, human = entrant.human == true, key = entrant.key,
-			paint = entrant.paint, trail = entrant.trail,
 		}
+		for key, value in entrant.look do
+			roster[i][key] = value
+		end
 	end
 	table.clear(paid)
 	phase = "Race"
@@ -520,13 +544,28 @@ function actions.Drive(seat: Seat)
 	seat.queue = InputQueue.new()
 	local look = seat.profile or Profile.new()
 	this:takeOver(car, {
-		name = seat.player.DisplayName, key = id, paint = look.paint, trail = look.trail,
+		name = seat.player.DisplayName, key = id, look = Profile.look(look),
 		getInput = function()
 			return seat.queue:pop()
 		end,
 	})
 	Analytics.event(seat.player, "RaceJoinedLate", this.raceTime)
 	sendLobby()
+end
+
+function actions.Horn(seat: Seat)
+	local now = os.clock()
+	if not match or not seat.racing or not seat.profile or seat.profile.horn == "None" or now < seat.nextHorn then
+		return
+	end
+	seat.nextHorn = now + Config.Horn.Cooldown
+	for id, car in match.cars do
+		if car.key == seat.player.UserId then
+			for _, other in each(seesRace) do
+				send(other.player, "Match", { type = "Horn", car = id, horn = seat.profile.horn })
+			end
+		end
+	end
 end
 
 function actions.Leave(seat: Seat)
@@ -587,6 +626,7 @@ local function join(player: Player)
 		ready = false,
 		racing = false,
 		watching = nil,
+		nextHorn = 0,
 		taking = false,
 		since = os.clock(),
 		queue = InputQueue.new(),

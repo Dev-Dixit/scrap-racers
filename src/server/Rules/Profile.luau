@@ -2,7 +2,8 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
-local PartCatalog = require(ReplicatedStorage.Shared.PartCatalog)
+local Levels = require(ReplicatedStorage.Shared.Levels)
+local Shop = require(ReplicatedStorage.Shared.Shop)
 
 local Profile = {}
 
@@ -17,6 +18,12 @@ function Profile.new()
 		parts = {},
 		paint = "Rust",
 		trail = "None",
+		toppers = { None = true },
+		finishes = { None = true },
+		horns = { None = true },
+		topper = "None",
+		finish = "None",
+		horn = "None",
 		part = "", -- equipped starting part, "" for none
 		races = 0,
 		wins = 0,
@@ -24,16 +31,10 @@ function Profile.new()
 		bestLap = 0,
 		dailyDay = 0, -- the last day the daily reward was taken, counted from 1970
 		dailyStreak = 0,
+		xp = 0,
+		goalDay = 0, -- the day the numbers in goals belong to
+		goals = {},
 	}
-end
-
-local function find(list, id)
-	for _, item in list do
-		if item.Id == id then
-			return item
-		end
-	end
-	return nil
 end
 
 -- Repairs saved data of any shape into a valid profile.
@@ -53,62 +54,51 @@ function Profile.clean(raw)
 	p.races, p.wins, p.steals = count("races", 0), count("wins", 0), count("steals", 0)
 	p.bestLap = count("bestLap", 0)
 	p.dailyDay, p.dailyStreak = math.floor(count("dailyDay", 0)), math.floor(count("dailyStreak", 0))
-	for id in type(raw.paints) == "table" and raw.paints or {} do
-		if find(Config.Shop.Paint, id) then
-			p.paints[id] = true
+	-- saves from before levels: a fair guess from the races driven
+	p.xp = math.floor(count("xp", p.races * Config.Levels.OldRace))
+	p.goalDay = math.floor(count("goalDay", 0))
+	for _, list in Config.Goals do
+		for _, goal in list.Choices do
+			local have = type(raw.goals) == "table" and raw.goals[goal.Id]
+			if type(have) == "number" and have > 0 then
+				p.goals[goal.Id] = math.min(have :: number, MAX_SCRAP)
+			end
 		end
 	end
-	for id in type(raw.trails) == "table" and raw.trails or {} do
-		if find(Config.Shop.Trail, id) then
-			p.trails[id] = true
+	for kind, field in Shop.Fields do
+		for id in type(raw[field[1]]) == "table" and raw[field[1]] or {} do
+			if Shop.find(kind, id) then
+				p[field[1]][id] = true
+			end
 		end
-	end
-	for id in type(raw.parts) == "table" and raw.parts or {} do
-		if PartCatalog.Parts[id] then
-			p.parts[id] = true
+		local fitted = raw[field[2]]
+		if fitted ~= nil and p[field[1]][fitted] then
+			p[field[2]] = fitted
 		end
-	end
-	if p.paints[raw.paint] then
-		p.paint = raw.paint
-	end
-	if p.trails[raw.trail] then
-		p.trail = raw.trail
-	end
-	if p.parts[raw.part] then
-		p.part = raw.part
 	end
 	return p
 end
 
-local function lookup(profile, kind, id)
-	if kind == "Paint" then
-		local item = find(Config.Shop.Paint, id)
-		return item and item.Price, profile.paints
-	elseif kind == "Trail" then
-		local item = find(Config.Shop.Trail, id)
-		return item and item.Price, profile.trails
-	elseif kind == "Part" then
-		return Config.Shop.StartPartPrice[id], profile.parts
-	end
-	return nil, nil
-end
-
--- Returns success and a short message.
+-- Returns success, a short message and the price paid.
 function Profile.buy(profile, kind, id)
-	local price, owned = lookup(profile, kind, id)
-	if not price then
+	local item, field = Shop.find(kind, id), Shop.Fields[kind]
+	if not item or not Shop.ready(kind, id) then
 		return false, "Not for sale"
 	end
+	local owned = profile[field[1]]
 	if owned[id] then
 		return false, "Already yours"
 	end
-	if profile.scrap < price then
+	if item.Level and Levels.of(profile.xp) < item.Level then
+		return false, `Reach driver level {item.Level} first`
+	end
+	if profile.scrap < item.Price then
 		return false, "Not enough scrap"
 	end
-	profile.scrap -= price
+	profile.scrap -= item.Price
 	owned[id] = true
 	Profile.equip(profile, kind, id)
-	return true, "Bought", price
+	return true, "Bought", item.Price
 end
 
 function Profile.equip(profile, kind, id)
@@ -116,18 +106,51 @@ function Profile.equip(profile, kind, id)
 		profile.part = ""
 		return true, "Bare buggy"
 	end
-	local price, owned = lookup(profile, kind, id)
-	if not price or not owned[id] then
+	local field = Shop.Fields[kind]
+	if not field or not profile[field[1]][id] then
 		return false, "Not owned"
 	end
-	if kind == "Paint" then
-		profile.paint = id
-	elseif kind == "Trail" then
-		profile.trail = id
-	else
-		profile.part = id
-	end
+	profile[field[2]] = id
 	return true, "Fitted"
+end
+
+-- How others see this driver.
+function Profile.look(profile)
+	return {
+		paint = profile.paint, trail = profile.trail, topper = profile.topper, finish = profile.finish,
+		horn = profile.horn, level = (Levels.of(profile.xp)),
+	}
+end
+
+-- Today's three goals: { id, text, stat, have, need, pay }
+function Profile.goalsFor(profile, day, userId)
+	local list = {}
+	for tier, list_ in Config.Goals do
+		local choices = list_.Choices
+		local goal = choices[(day * 7 + userId + tier * 3) % #choices + 1]
+		local have = profile.goalDay == day and profile.goals[goal.Id] or 0
+		list[tier] = { id = goal.Id, text = goal.Text, stat = goal.Stat, have = math.min(have, goal.Need), need = goal.Need, pay = list_.Pay }
+	end
+	return list
+end
+
+-- Counts one race towards today's goals and pays those it completes. Returns the payments.
+function Profile.countGoals(profile, day, userId, tally)
+	if profile.goalDay ~= day then
+		profile.goalDay, profile.goals = day, {}
+	end
+	local payments = {}
+	for _, goal in Profile.goalsFor(profile, day, userId) do
+		local new = goal.have + (tally[goal.stat] or 0)
+		if goal.have < goal.need and new > goal.have then
+			profile.goals[goal.id] = new
+			if new >= goal.need then
+				profile.scrap = math.min(MAX_SCRAP, profile.scrap + goal.pay)
+				table.insert(payments, goal.pay)
+			end
+		end
+	end
+	return payments
 end
 
 -- What the daily reward would be on this day.
@@ -150,6 +173,7 @@ end
 
 function Profile.addRace(profile, reward, position, steals, bestLap)
 	profile.scrap = math.min(MAX_SCRAP, profile.scrap + reward)
+	profile.xp = math.min(MAX_SCRAP, profile.xp + reward)
 	profile.races += 1
 	profile.steals += steals
 	if position == 1 then

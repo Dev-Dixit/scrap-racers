@@ -104,6 +104,24 @@ function UI.partIcon(id, props)
 	return view
 end
 
+-- A picture of a roof ornament.
+function UI.topperIcon(id, props)
+	local view = UI.make("ViewportFrame", {
+		BackgroundTransparency = 1, Ambient = Color3.fromRGB(170, 150, 140), LightColor = Color3.fromRGB(255, 226, 190),
+		LightDirection = Vector3.new(-1, -1.4, 0.8),
+	})
+	CarModel.topper(id, view)
+	local camera = Instance.new("Camera")
+	camera.FieldOfView = 45
+	camera.CFrame = CFrame.lookAt(Vector3.new(3.4, 3.4, -4.6), Vector3.new(0, 1.4, 0))
+	camera.Parent = view
+	view.CurrentCamera = camera
+	for key, value in props do
+		view[key] = value
+	end
+	return view
+end
+
 -- Scales a whole ScreenGui so it reads well on phones and on large monitors.
 function UI.screen(name, order)
 	local gui = UI.make("ScreenGui", { Name = name, ResetOnSpawn = false, DisplayOrder = order or 0, ZIndexBehavior = Enum.ZIndexBehavior.Sibling })

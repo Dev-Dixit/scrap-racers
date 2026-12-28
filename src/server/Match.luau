@@ -66,6 +66,7 @@ function Match.new(entrants, options)
 			position = i,
 			lat = lat,
 			driven = 0, -- race time with a player at the wheel
+			count = { pickups = 0, drift = 0, boosts = 0, alley = 0 }, -- for the daily goals
 		})
 	end
 	for _, spot in Track.Spots do
@@ -87,7 +88,8 @@ function Match:toBot(key)
 	for _, car in self.cars do
 		if car.human and car.key == key then
 			car.was = key
-			car.kept = { steals = car.steals, bestLap = car.racer.bestLap }
+			car.kept = { steals = car.steals, bestLap = car.racer.bestLap, count = car.count }
+			car.count = { pickups = 0, drift = 0, boosts = 0, alley = 0 }
 			car.human, car.key, car.getInput = false, nil, nil
 			self.emit({ type = "Roster", car = car.id, name = car.name, human = false })
 		end
@@ -115,17 +117,18 @@ function Match:freeCar(key)
 	return list[math.ceil(#list / 2)]
 end
 
--- A player takes the wheel. entrant: { name, key, paint, trail, getInput }
+-- A player takes the wheel. entrant: { name, key, look, getInput }
 function Match:takeOver(car, entrant)
 	local kept = car.was == entrant.key and car.kept or {}
 	car.reserved, car.was, car.kept = nil, nil, nil
 	car.human, car.key, car.name, car.getInput = true, entrant.key, entrant.name, entrant.getInput
 	car.steals, car.racer.bestLap = kept.steals or 0, kept.bestLap
+	car.count = kept.count or { pickups = 0, drift = 0, boosts = 0, alley = 0 }
 	car.mixedLap = self.phase == "Race" -- a bot drove part of this lap
 	car.pace = 1
 	self.emit({
 		type = "Roster", car = car.id, name = car.name, human = true, key = car.key,
-		paint = entrant.paint, trail = entrant.trail, steals = car.steals, best = car.racer.bestLap,
+		look = entrant.look, steals = car.steals, best = car.racer.bestLap,
 	})
 end
 
@@ -294,6 +297,9 @@ function Match:collect(car, pickup)
 		local cap = PartCatalog.stats(car.loadout).NitroCapacity
 		state.nitro = math.min(cap, state.nitro + PICK.FullLoadoutNitro)
 	end
+	if not car.racer.finishTime then
+		car.count.pickups += 1
+	end
 	self.emit({ type = "Pickup", id = pickup.id, car = car.id, part = id })
 	if pickup.part then
 		self.pickups[pickup.id] = nil
@@ -450,6 +456,7 @@ function Match:step()
 	Stepper.step(self.cars, function(a, b, closing, nx, nz)
 		self:onHit(a, b, closing, nx, nz)
 	end)
+	self:updateCounts()
 	self:updateSaws()
 	self:updateCrushers()
 	self:updatePickups()
@@ -461,6 +468,34 @@ function Match:step()
 		self:order()
 		self.phase = "Done"
 	end
+end
+
+-- What a player did in this race so far, for the daily goals.
+function Match:updateCounts()
+	for _, car in self.cars do
+		if car.human and not car.racer.finishTime then
+			local c, count = car.state, car.count
+			if c.drift ~= 0 then
+				count.drift += DT
+			end
+			if c.boost > (car.lastBoost or 0) then
+				count.boosts += 1
+			end
+			if c.short and self.time - (car.lastAlley or -math.huge) > 20 then -- once per visit
+				count.alley += 1
+				car.lastAlley = self.time
+			end
+			car.lastBoost = c.boost
+		end
+	end
+end
+
+function Match:tally(car, position, finished)
+	local count, whole = car.count, finished and self:share(car) == 1
+	return {
+		races = finished and 1 or 0, wins = whole and position == 1 and 1 or 0, podium = whole and position <= 3 and 1 or 0,
+		steals = car.steals, pickups = count.pickups, drift = count.drift, boosts = count.boosts, alley = count.alley,
+	}
 end
 
 -- best lap of anyone so far

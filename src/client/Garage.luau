@@ -5,7 +5,9 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 local Shared = ReplicatedStorage.Shared
 local Config = require(Shared.Config)
+local Levels = require(Shared.Levels)
 local PartCatalog = require(Shared.PartCatalog)
+local Shop = require(Shared.Shop)
 local Audio = require(script.Parent.Audio)
 local UI = require(script.Parent.Widgets)
 
@@ -24,23 +26,34 @@ local boards = { wins = {}, laps = {} }
 local running = {} -- what may be done while a race is on: { join, watch }
 local pad = false -- a gamepad is in use
 
-local TABS = { { "Paint", "PAINT" }, { "Trail", "TRAILS" }, { "Part", "PARTS" }, { "Top", "TOP" } }
-local FIELD = { Paint = { "paints", "paint" }, Trail = { "trails", "trail" }, Part = { "parts", "part" } }
+local TABS = {
+	{ "Paint", "PAINT" }, { "Trail", "TRAILS" }, { "Extra", "EXTRAS" }, { "Part", "PARTS" }, { "Goals", "GOALS" }, { "Top", "TOP" },
+}
+local EXTRAS = { "Topper", "Finish", "Horn" } -- share one page
+local PAGES = { Goals = true, Top = true } -- text instead of tiles
+local goals = {}
 
-local function itemsFor(kind)
-	if kind ~= "Part" then
-		return Config.Shop[kind]
+-- { kind, item } for every tile of a page
+local function itemsFor(page)
+	local list = {}
+	if page ~= "Part" then
+		for _, kind in page == "Extra" and EXTRAS or { page } do
+			for _, item in Shop.items(kind) do
+				table.insert(list, { kind, item })
+			end
+		end
+		return list
 	end
-	local list = { { Id = "None", Name = "Bare buggy", Price = 0, Hint = "Find it all on the track" } }
+	table.insert(list, { page, { Id = "None", Name = "Bare buggy", Price = 0, Hint = "Find it all on the track" } })
 	for _, id in PartCatalog.Ids do
 		local info = PartCatalog.Parts[id]
-		table.insert(list, { Id = id, Name = info.Name, Price = Config.Shop.StartPartPrice[id], Hint = info.Hint, Part = true })
+		table.insert(list, { page, { Id = id, Name = info.Name, Price = Config.Shop.StartPartPrice[id], Hint = info.Hint, Part = true } })
 	end
 	return list
 end
 
 local function refreshTiles()
-	if tab == "Top" then
+	if PAGES[tab] then
 		tiles = {}
 	end
 	if not profile then
@@ -49,23 +62,26 @@ local function refreshTiles()
 		end
 		return
 	end
-	local field = FIELD[tab] or FIELD.Paint
-	local owned, worn = profile[field[1]], profile[field[2]]
-	for id, tile in tiles do
+	local level = Levels.of(profile.xp)
+	for _, tile in tiles do
+		local id, field = tile.id, Shop.Fields[tile.kind]
+		local owned, worn = profile[field[1]], profile[field[2]]
 		local has = owned[id] or tab == "Part" and id == "None"
 		local on = worn == id or tab == "Part" and id == "None" and worn == ""
 		tile.owned = has
-		tile.state.Text = on and "FITTED" or has and "FIT" or `{tile.price} scrap`
-		tile.state.TextColor3 = on and UI.Good or has and UI.Text or profile.scrap >= tile.price and UI.Gold or UI.Bad
+		local locked = not has and tile.level > level
+		tile.state.Text = on and "FITTED" or has and "FIT" or locked and `Level {tile.level}` or `{tile.price} scrap`
+		tile.state.TextColor3 = on and UI.Good or has and UI.Text or locked and UI.Muted or profile.scrap >= tile.price and UI.Gold or UI.Bad
 		tile.stroke.Color = on and UI.Good or UI.Edge
 	end
 	e.scrap.Text = `{profile.scrap} SCRAP`
-	e.record.Text = `{profile.races} races   {profile.wins} wins   {profile.steals} parts stolen   best lap {UI.time(profile.bestLap)}`
+	e.record.Text = `Level {level}   {profile.races} races   {profile.wins} wins   {profile.steals} parts stolen   best lap {UI.time(profile.bestLap)}`
 end
 
 local function refreshHint()
 	e.hint.Text = pad and "LB / RB pages     A choose     X race"
 		or tab == "Top" and "All-time best of every server."
+		or tab == "Goals" and "New goals daily. Finish a race to bank them."
 		or tab == "Part" and "Start every race with one part already bolted on."
 		or "Looks only. Rivals will still ram you."
 end
@@ -118,6 +134,30 @@ local function showBoards()
 	e.top.CanvasSize = UDim2.fromOffset(0, 10 + 24 * (1 + math.max(#boards.wins, #boards.laps)))
 end
 
+-- driver level and today's goals
+local function showGoals()
+	e.top:ClearAllChildren()
+	local function bar(y, share, color)
+		make("Frame", { Position = UDim2.fromOffset(0, y), Size = UDim2.fromOffset(382, 12), BackgroundColor3 = UI.Raised, Parent = e.top }, {
+			UI.corner(5),
+			make("Frame", { Size = UDim2.fromScale(math.clamp(share, 0, 1), 1), BackgroundColor3 = color }, { UI.corner(5) }),
+		})
+	end
+	local function text(y, left, right, color, size)
+		label({ Text = left, TextSize = size or 14, Font = size and UI.Big or UI.Body, TextColor3 = color, Position = UDim2.fromOffset(0, y), Size = UDim2.fromOffset(270, 26), Parent = e.top })
+		label({ Text = right, TextSize = 14, TextColor3 = color, TextXAlignment = Enum.TextXAlignment.Right, Position = UDim2.fromOffset(262, y), Size = UDim2.fromOffset(120, 26), Parent = e.top })
+	end
+	local level, into, need = Levels.of(profile and profile.xp or 0)
+	text(0, `DRIVER LEVEL {level}`, need and `{into} / {need}` or "Top level!", UI.Gold, 24)
+	bar(30, need and into / need or 1, UI.Gold)
+	for i, goal in goals do
+		local y, done = 8 + i * 50, goal.have >= goal.need
+		text(y, goal.text, done and "DONE" or `{math.floor(goal.have)} / {goal.need}   +{goal.pay}`, done and UI.Good or UI.Text)
+		bar(y + 26, goal.have / goal.need, done and UI.Good or UI.Accent)
+	end
+	e.top.CanvasSize = UDim2.fromOffset(0, 66 + #goals * 50)
+end
+
 local function openTab(kind)
 	tab = kind
 	for name, button in e.tabs do
@@ -135,32 +175,49 @@ local function openTab(kind)
 	e.grid.CanvasPosition = Vector2.zero
 	refreshHint()
 	table.clear(order)
-	e.grid.Visible, e.top.Visible = kind ~= "Top", kind == "Top"
+	e.grid.Visible, e.top.Visible = not PAGES[kind], PAGES[kind] == true
 	if kind == "Top" then
 		showBoards()
+	elseif kind == "Goals" then
+		showGoals()
 	end
-	for i, item in kind ~= "Top" and itemsFor(kind) or {} do
-		local tile = { price = item.Price }
+	for i, entry in PAGES[kind] and {} or itemsFor(kind) do
+		local sort, item = entry[1], entry[2]
+		local tile = { id = item.Id, kind = sort, price = item.Price, level = item.Level or 1 }
 		local button = UI.button({ LayoutOrder = i, BackgroundColor3 = UI.Raised, Parent = e.grid }, function()
 			Audio.play("Click")
-			act(tile.owned and "Equip" or "Buy", kind, item.Id)
+			if sort == "Horn" and item.Id ~= "None" then
+				Audio.play("Horn" .. item.Id) -- listen before you pay
+			end
+			act(tile.owned and "Equip" or "Buy", sort, item.Id)
 		end)
 		order[i] = button
 		tile.stroke = UI.stroke(UI.Edge, 2)
 		tile.stroke.Parent = button
 		if item.Part then
 			UI.partIcon(item.Id, { Size = U(1, -8, 0, 58), Position = U(0, 4, 0, 4), Parent = button })
+		elseif sort == "Topper" and item.Id ~= "None" then
+			UI.topperIcon(item.Id, { Size = U(1, -8, 0, 60), Position = U(0, 4, 0, 4), Parent = button })
 		elseif item.Color then
-			make("Frame", {
+			local swatch = make("Frame", {
 				Size = U(1, -20, 0, 48), Position = U(0, 10, 0, 10), BackgroundColor3 = Color3.fromRGB(item.Color[1], item.Color[2], item.Color[3]), Parent = button,
 			}, { UI.corner(6) })
+			if item.Second then
+				make("Frame", {
+					Size = UDim2.fromScale(0.5, 1), Position = UDim2.fromScale(0.5, 0), Parent = swatch,
+					BackgroundColor3 = Color3.fromRGB(item.Second[1], item.Second[2], item.Second[3]),
+				}, { UI.corner(6) })
+			end
+		end
+		if sort == "Horn" or sort == "Finish" then
+			label({ Text = sort:upper(), TextSize = 14, BackgroundTransparency = 0.15, BackgroundColor3 = UI.Plate, TextXAlignment = Enum.TextXAlignment.Center, Position = U(0.5, -34, 0, 24), Size = UDim2.fromOffset(68, 20), Parent = button })
 		end
 		label({ Text = item.Name, TextSize = 14, TextXAlignment = Enum.TextXAlignment.Center, Position = U(0, 2, 0, 66), Size = U(1, -4, 0, 18), TextTruncate = Enum.TextTruncate.AtEnd, Parent = button })
 		if item.Hint then
 			label({ Text = item.Hint, TextSize = 14, Font = Enum.Font.Gotham, TextWrapped = true, TextColor3 = UI.Muted, TextXAlignment = Enum.TextXAlignment.Center, Position = U(0, 5, 0, 84), Size = U(1, -10, 0, 32), Parent = button })
 		end
 		tile.state = label({ Text = "", TextSize = 14, TextXAlignment = Enum.TextXAlignment.Center, Position = U(0, 0, 1, -22), Size = U(1, 0, 0, 18), Parent = button })
-		tiles[item.Id] = tile
+		table.insert(tiles, tile)
 	end
 	refreshTiles()
 	link(kind == "Part" and 2 or 3)
@@ -222,7 +279,7 @@ function Garage.mount(parent, send)
 	e.shop = UI.plate({ Position = U(0, 24, 0, 84), Size = U(0, 416, 1, -108), Parent = root })
 	e.tabs = {}
 	for i, t in TABS do
-		e.tabs[t[1]] = UI.button({ Text = t[2], Font = UI.Big, TextSize = 24, Position = UDim2.fromOffset(12 + (i - 1) * 99, 12), Size = UDim2.fromOffset(94, 40), Parent = e.shop }, function()
+		e.tabs[t[1]] = UI.button({ Text = t[2], Font = UI.Big, TextSize = 19, Position = UDim2.fromOffset(11 + (i - 1) * 66, 12), Size = UDim2.fromOffset(63, 40), Parent = e.shop }, function()
 			Audio.play("Click")
 			openTab(t[1])
 		end)
@@ -315,6 +372,9 @@ end
 function Garage.setProfile(new)
 	profile = new
 	refreshTiles()
+	if tab == "Goals" then
+		showGoals()
+	end
 end
 
 -- state: "loading" (nothing about the player is known yet), "ready", or "off" (Studio without saves)
@@ -342,9 +402,16 @@ function Garage.daily(offer)
 	Garage.layout(e.compact)
 end
 
--- opens the leaderboards page
-function Garage.top()
-	openTab("Top")
+function Garage.goals(new)
+	goals = new
+	if tab == "Goals" then
+		showGoals()
+	end
+end
+
+-- opens any page
+function Garage.open(page)
+	openTab(page)
 end
 
 function Garage.boards(new)
@@ -369,7 +436,7 @@ function Garage.lobby(info, myId)
 		label({
 			Name = "Row", TextSize = 14, Size = U(0.5, -16, 0, 20), TextTruncate = Enum.TextTruncate.AtEnd,
 			Position = U((i - 1) % 2 * 0.5, 12, 0, 44 + (i - 1) // 2 * 21), -- two columns
-			Text = (p.ready and "[ready] " or p.racing and "[racing] " or "") .. p.name,
+			Text = (p.ready and "[ready] " or p.racing and "[racing] " or "") .. (p.level and `[{p.level}] ` or "") .. p.name,
 			TextColor3 = p.ready and UI.Good or p.racing and UI.Accent or UI.Text, Parent = e.list,
 		})
 	end
@@ -432,7 +499,7 @@ function Garage.showResults(rows, reward, myKey)
 			tostring(i), r.name, r.finished and UI.time(r.time) or "-", (r.bestLap and UI.time(r.bestLap) or "-") .. (r.fastest and " *" or ""), tostring(r.steals),
 		}, me and UI.Accent or r.human and UI.Good or UI.Text, me and 0 or 0.5)
 	end
-	e.headline.Text = headline
+	e.headline.Text = headline .. (reward and reward.levelUp and `   LEVEL {reward.levelUp}!` or "")
 	e.headline.TextColor3 = headline == "YOU WON!" and UI.Gold or UI.Text
 	label({ Text = "PAYDAY", Font = UI.Big, TextSize = 30, TextColor3 = UI.Gold, Size = U(1, 0, 0, 36), Parent = e.pay })
 	local y = 44

@@ -11,6 +11,7 @@ local ACTIONS = {
 	Watch = { "number" }, -- a car id
 	Drive = {},
 	Leave = {},
+	Horn = {},
 }
 Validate.MaxText = 24
 

@@ -6,6 +6,7 @@ local Shared = ReplicatedStorage.Shared
 local Config = require(Shared.Config)
 local Kit = require(Shared.Kit)
 local PartCatalog = require(Shared.PartCatalog)
+local Toppers = require(script.Parent.Toppers)
 
 local C, M = Kit.Colors, Enum.Material
 local V, CF, A = Vector3.new, CFrame.new, CFrame.Angles
@@ -185,18 +186,29 @@ function CarModel.part(id, parent, at)
 	return model
 end
 
+-- a roof ornament on its own, for the shop
+function CarModel.topper(id, parent, at)
+	local model = Instance.new("Model")
+	model.Name = id
+	Toppers[id](Kit.new(model, at))
+	model.Parent = parent
+	return model
+end
+
 ---------------------------------------------------------------- the car
 
+local ROOF = CF(0, 6.05, 0.5)
 local MOUNT = { Engine = CF(0, 2.6, 4), Front = CF(0, 2, -8), Back = CF(0, 3.2, 7) }
 local AXLES = { { -3.5, -4.7 }, { 3.5, -4.7 }, { -3.5, 4.9 }, { 3.5, 4.9 } }
 
-local function buildBody(k, paint, material)
-	local dark = paint:Lerp(C.DarkRust, 0.45)
+-- second: the other colour of two-tone paint
+local function buildBody(k, paint, material, second)
+	local dark = second or paint:Lerp(C.DarkRust, 0.45)
 	k:box(CF(0, 1.7, 0), V(4.4, 0.7, 13.6), C.DarkSteel, M.Metal)
 	k:box(CF(0, 2.5, 0.2), V(5, 1.1, 6), paint, material)
 	k:wedge(CF(0, 2.6, -5), V(3.8, 1.3, 4.6), paint, material)
 	k:box(CF(0, 2.2, -5), V(3.8, 0.5, 4.6), dark, material)
-	k:box(CF(0, 3.32, -3.5) * A(0.27, 0, 0), V(0.9, 0.12, 3), C.Bone, M.Metal) -- racing stripe
+	k:box(CF(0, 3.32, -3.5) * A(0.27, 0, 0), V(0.9, 0.12, 3), second or C.Bone, M.Metal) -- racing stripe
 	k:box(CF(0, 2.3, 5), V(3.4, 0.6, 4.6), dark, material)
 	for s = -1, 1, 2 do
 		k:box(CF(s * 2.6, 2.7, 0.4), V(0.5, 1.3, 5), dark, M.CorrodedMetal)
@@ -213,7 +225,7 @@ local function buildBody(k, paint, material)
 	end
 	k:pipe(V(-1.8, 5.7, -0.8), V(1.8, 5.7, -0.8), 0.38, C.Steel, M.Metal)
 	k:pipe(V(-1.8, 5.7, 1.8), V(1.8, 5.7, 1.8), 0.38, C.Steel, M.Metal)
-	k:box(CF(0, 5.95, 0.5), V(3.3, 0.2, 2.4), paint, material)
+	k:box(CF(0, 5.95, 0.5), V(3.3, 0.2, 2.4), second or paint, material)
 	k:box(CF(0, 3.7, 1.7) * A(-0.15, 0, 0), V(2.4, 2.2, 0.5), C.DarkRust, M.Fabric)
 	-- driver: goggles, scarf and all
 	k:box(CF(0, 3.7, 0.8), V(1.6, 1.4, 1), C.Teal, M.Fabric)
@@ -250,7 +262,7 @@ local function emitter(parent, props)
 end
 CarModel.emitter = emitter
 
--- look: { paint = id, trail = id }
+-- look: { paint = id, trail = id, topper = id? }
 function CarModel.new(parent, look)
 	local self = setmetatable({ loadout = -1, groups = {}, wheels = {}, spin = 0, steer = 0, sawAngle = 0 }, CarModel)
 	local model = Instance.new("Model")
@@ -267,7 +279,10 @@ function CarModel.new(parent, look)
 	self.root = root
 	local paint = CarModel.shopItem("Paint", look.paint)
 	local body = Kit.new(model):group("Body")
-	buildBody(body, rgb(paint.Color), paint.Shiny and M.Foil or M.Metal)
+	buildBody(body, rgb(paint.Color), paint.Shiny and M.Foil or M.Metal, paint.Second and rgb(paint.Second))
+	if look.topper and Toppers[look.topper] then
+		Toppers[look.topper](body:group("Topper", ROOF))
+	end
 	weldAll(self, body.parent, root)
 	model.Parent = parent
 	return self
@@ -311,6 +326,46 @@ function CarModel:addEffects(look)
 		Acceleration = V(0, -60, 0),
 	})
 	self.fx = fx
+end
+
+-- Finish effects. Everything a style needs besides the item's two colours.
+local STYLE = {
+	Shower = { -- thrown up, floats down
+		Texture = "rbxasset://textures/particles/sparkles_main.dds", Size = NumberSequence.new(1.1, 0.7), Lifetime = NumberRange.new(1.6, 2.8),
+		Speed = NumberRange.new(28, 46), SpreadAngle = Vector2.new(35, 35), Acceleration = V(0, -26, 0), Drag = 1, LightEmission = 0.4, amount = 90,
+	},
+	Burst = { -- a ball of sparks
+		Texture = "rbxasset://textures/particles/sparkles_main.dds", Size = NumberSequence.new(1.5, 0), Lifetime = NumberRange.new(0.6, 1.3),
+		Speed = NumberRange.new(30, 62), SpreadAngle = Vector2.new(180, 180), Acceleration = V(0, -45, 0), LightEmission = 1, amount = 110,
+	},
+	Cloud = { -- billows
+		Texture = "rbxasset://textures/particles/smoke_main.dds", Size = NumberSequence.new(4, 13), Lifetime = NumberRange.new(1.2, 2.2),
+		Speed = NumberRange.new(8, 22), SpreadAngle = Vector2.new(70, 70), Acceleration = V(0, 7, 0), LightEmission = 0.35, amount = 36,
+	},
+}
+function CarModel:celebrate(id)
+	local item = id and id ~= "None" and CarModel.shopItem("Finish", id)
+	if not item or not item.Style then
+		return
+	end
+	local style = STYLE[item.Style]
+	local at = Instance.new("Attachment")
+	at.Position = V(0, 7, 0)
+	at.Parent = self.root
+	local props = { Color = ColorSequence.new(rgb(item.Color), rgb(item.Second)), Transparency = NumberSequence.new(0.1, 1), Rotation = NumberRange.new(0, 360), EmissionDirection = Enum.NormalId.Top }
+	for key, value in style do
+		if key ~= "amount" then
+			props[key] = value
+		end
+	end
+	local party = emitter(at, props)
+	for i = 0, 2 do
+		task.delay(i * 0.45, function()
+			if party.Parent then
+				party:Emit(style.amount)
+			end
+		end)
+	end
 end
 
 function CarModel:setEffect(name, on)

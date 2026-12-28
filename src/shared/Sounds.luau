@@ -24,4 +24,14 @@ return {
 	LobbyMusic = "",
 	RaceMusic = "",
 	CanyonAmbience = "",
+
+	-- horns: each one appears in the shop as soon as its slot is filled
+	HornBeep = "",
+	HornBulb = "",
+	HornTruck = "",
+	HornBell = "",
+	HornGoat = "",
+	HornBugle = "",
+	HornTrain = "",
+	HornSiren = "",
 }

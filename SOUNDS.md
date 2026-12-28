@@ -18,5 +18,21 @@ An empty slot is silent and harmless. "Loop" means the end must run into the sta
 | `BuyItem` | Something bought, or the daily reward taken | Coins or cash register with a clank | under 1 s | "cash register" |
 | `CanyonAmbience` | Quietly all the time, softer in the garage | Desert wind, a few birds, nothing that stands out | 30-90 s loop | "desert ambience" |
 
-The other eight slots use sounds that ship inside Roblox. `CrusherSlam` and `RamHit` share one file, and so do
+## Horns
+
+A horn is hidden from the shop until its slot is filled, so nobody can buy silence. All of them play once, fade with
+distance (`Config.Horn.Hearing`) and may sound every 1.5 seconds: keep them short and not shrill.
+
+| Slot | In the shop | Price, level | What it needs | Length | Search for |
+|---|---|---|---|---|---|
+| `HornBeep` | Beep Beep | 60 | Two quick small-car beeps | under 1 s | "car horn beep beep" |
+| `HornBulb` | Clown Bulb | 100 | Rubber bulb honk | under 1 s | "clown horn" |
+| `HornTruck` | Truck | 150, level 3 | Deep air horn | 1 s | "truck air horn" |
+| `HornBell` | Diner Bell | 200, level 5 | Triangle or counter bell | 1 s | "diner bell" |
+| `HornGoat` | Goat | 260, level 8 | One bleat | 1 s | "goat bleat" |
+| `HornBugle` | Bugle | 330, level 11 | Short charge call | 1-1.5 s | "bugle charge" |
+| `HornTrain` | Steam Train | 400, level 15 | Steam whistle | 1-1.5 s | "steam train whistle" |
+| `HornSiren` | Old Siren | 500, level 20 | Hand-cranked siren, one rise | 1-1.5 s | "hand crank siren" |
+
+The remaining eight slots use sounds that ship inside Roblox. `CrusherSlam` and `RamHit` share one file, and so do
 `Click` and `CountdownBeep`; replace them if you find something better.
