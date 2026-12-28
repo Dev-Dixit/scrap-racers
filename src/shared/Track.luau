@@ -244,6 +244,7 @@ do
 	Track.GapFrom, Track.GapTo = main[from].s, main[to].s
 	for i = 1, COUNT do
 		local p = main[i]
+		p.base = p.y -- ground level without the ramp, used by the landscape
 		local d = Track.GapFrom - p.s
 		if d >= 0 and d < RAMP_LENGTH then
 			local t = 1 - d / RAMP_LENGTH

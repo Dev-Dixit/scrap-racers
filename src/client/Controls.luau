@@ -1,0 +1,139 @@
+-- Reads keyboard, gamepad and touch into one input: throttle, steer, drift, nitro, reset.
+
+local UserInputService = game:GetService("UserInputService")
+local UI = require(script.Parent.Widgets)
+
+local Controls = {}
+
+local K = Enum.KeyCode
+local input = { throttle = 0, steer = 0, drift = false, nitro = false, reset = false }
+local touch = { left = false, right = false, brake = false, drift = false, nitro = false }
+local keySteer = 0
+local resetWanted = false
+local gui
+
+local function down(...)
+	for _, key in { ... } do
+		if UserInputService:IsKeyDown(key) then
+			return true
+		end
+	end
+	return false
+end
+
+local function padDown(key)
+	return UserInputService:IsGamepadButtonDown(Enum.UserInputType.Gamepad1, key)
+end
+
+function Controls.usesTouch()
+	return UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled and not UserInputService.GamepadEnabled
+end
+
+UserInputService.InputBegan:Connect(function(item, handled)
+	if not handled and (item.KeyCode == K.R or item.KeyCode == K.ButtonY) then
+		resetWanted = true
+	end
+end)
+
+function Controls.read(dt)
+	local steer, throttle = 0, 0
+	local typing = UserInputService:GetFocusedTextBox() ~= nil
+	local left = touch.left or not typing and down(K.A, K.Left) or padDown(K.DPadLeft)
+	local right = touch.right or not typing and down(K.D, K.Right) or padDown(K.DPadRight)
+	local want = (right and 1 or 0) - (left and 1 or 0)
+	-- keys and buttons ease in, so a tap is a nudge and a hold is full lock
+	local rate = (want == 0 or want * keySteer < 0) and 11 or 6
+	keySteer += math.clamp(want - keySteer, -rate * dt, rate * dt)
+	steer = keySteer
+	if not typing then
+		throttle = (down(K.W, K.Up) and 1 or 0) - (down(K.S, K.Down) and 1 or 0)
+	end
+	local drift = touch.drift or not typing and down(K.Space)
+	local nitro = touch.nitro or not typing and down(K.LeftShift, K.RightShift, K.E)
+
+	for _, item in UserInputService:GetGamepadState(Enum.UserInputType.Gamepad1) do
+		if item.KeyCode == K.Thumbstick1 and math.abs(item.Position.X) > 0.14 then
+			local x = item.Position.X
+			steer = math.sign(x) * ((math.abs(x) - 0.14) / 0.86) ^ 1.4
+		elseif item.KeyCode == K.ButtonR2 and item.Position.Z > 0.08 then
+			throttle = item.Position.Z
+		elseif item.KeyCode == K.ButtonL2 and item.Position.Z > 0.08 then
+			throttle = -item.Position.Z
+		end
+	end
+	drift = drift or padDown(K.ButtonR1) or padDown(K.ButtonB)
+	nitro = nitro or padDown(K.ButtonA) or padDown(K.ButtonX)
+
+	if gui and gui.Enabled then -- phones: the car drives itself forward
+		throttle = touch.brake and -1 or 1
+	end
+	input.throttle, input.steer, input.drift, input.nitro = throttle, math.clamp(steer, -1, 1), drift, nitro
+	input.reset = resetWanted
+	return input
+end
+
+-- the simulation has seen the reset request
+function Controls.consumed()
+	resetWanted = false
+end
+
+function Controls.release()
+	for key in touch do
+		touch[key] = false
+	end
+	keySteer, resetWanted = 0, false
+end
+
+local function pad(root, name, text, position, size, color)
+	local button = UI.button({
+		Name = name, Text = text, Position = position, Size = UDim2.fromOffset(size, size), AnchorPoint = Vector2.new(0.5, 0.5),
+		BackgroundColor3 = UI.Plate, BackgroundTransparency = 0.35, Font = UI.Big, TextSize = 24, TextColor3 = color,
+		AutoButtonColor = false, Parent = root,
+	})
+	button.UICorner.CornerRadius = UDim.new(0.5, 0)
+	UI.stroke(color, 3).Parent = button
+	local held = {}
+	local function refresh()
+		touch[name] = next(held) ~= nil
+		button.BackgroundTransparency = touch[name] and 0.05 or 0.35
+	end
+	button.InputBegan:Connect(function(item)
+		if item.UserInputType == Enum.UserInputType.Touch or item.UserInputType == Enum.UserInputType.MouseButton1 then
+			held[item] = true
+			refresh()
+		end
+	end)
+	UserInputService.InputEnded:Connect(function(item)
+		if held[item] then
+			held[item] = nil
+			refresh()
+		end
+	end)
+end
+
+function Controls.mount(parent)
+	local screen, root, scale = UI.screen("TouchControls", 5)
+	gui = screen
+	gui.Enabled = false
+	pad(root, "left", "<", UDim2.new(0, 80, 1, -90), 116, UI.Text)
+	pad(root, "right", ">", UDim2.new(0, 212, 1, -90), 116, UI.Text)
+	pad(root, "drift", "DRIFT", UDim2.new(1, -92, 1, -98), 132, UI.Gold)
+	pad(root, "nitro", "NITRO", UDim2.new(1, -84, 1, -232), 104, UI.Good)
+	pad(root, "brake", "BRAKE", UDim2.new(1, -214, 1, -72), 86, UI.Bad)
+	local again = UI.button({
+		Text = "RESET", Font = UI.Big, TextSize = 18, Size = UDim2.fromOffset(74, 44), Position = UDim2.new(1, -254, 1, -166),
+		BackgroundColor3 = UI.Plate, BackgroundTransparency = 0.35, Parent = root,
+	}, function()
+		resetWanted = true
+	end)
+	UI.stroke(UI.Muted, 2).Parent = again
+	gui.Parent = parent
+	return root, scale
+end
+
+function Controls.show(on)
+	gui.Enabled = on and Controls.usesTouch()
+	Controls.release()
+end
+
+return Controls
