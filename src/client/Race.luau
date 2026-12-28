@@ -68,7 +68,7 @@ function Race:build(car)
 	model:addEffects(car)
 	model:setLoadout(0)
 	if car.id ~= self.me then
-		model:nameTag((car.level and `[{car.level}] ` or "") .. car.name, car.human and UI.Good or UI.Text)
+		model:nameTag((car.level and `[{car.level}] ` or "") .. car.name, car.gold and UI.Gold or car.human and UI.Good or UI.Text)
 	end
 	self.models[car.id] = model
 end
@@ -92,7 +92,7 @@ end
 function Race:newDriver(e)
 	local car, info = self.roster[e.car], self.info[e.car]
 	car.name, car.human, car.key = e.name, e.human, e.key
-	car.level = nil -- a bot has none
+	car.level, car.gold = nil, nil -- a bot has none
 	for key, value in e.look or {} do
 		car[key] = value
 	end

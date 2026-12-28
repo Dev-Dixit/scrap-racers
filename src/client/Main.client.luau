@@ -12,6 +12,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Net = ReplicatedStorage:WaitForChild("Net")
 local Config = require(Shared.Config)
+local Shop = require(Shared.Shop)
 local PartCatalog = require(Shared.PartCatalog)
 local Layout = require(Shared.Layout)
 local Audio = require(script.Parent.Audio)
@@ -30,6 +31,7 @@ local camera = Workspace.CurrentCamera
 local race: any = nil
 local held = false -- the race is over but its last picture stays behind the results
 local profile: any = nil
+local passes = {} -- which game passes the player has
 local reward: any = nil
 local taught = false -- the tutorial was shown or skipped in this visit
 local display: any = nil
@@ -111,7 +113,8 @@ local function refreshDisplay()
 	if not profile or race then
 		return
 	end
-	local key = profile.paint .. profile.trail .. profile.part .. profile.topper
+	local look = Shop.look(profile, passes)
+	local key = look.paint .. look.trail .. profile.part .. look.topper
 	if display and displayKey == key then
 		return
 	end
@@ -119,8 +122,8 @@ local function refreshDisplay()
 		display:destroy()
 	end
 	displayKey = key
-	display = CarModel.new(Workspace, profile)
-	display:addEffects(profile)
+	display = CarModel.new(Workspace, look)
+	display:addEffects(look)
 	local loadout = {}
 	if profile.part ~= "" then
 		loadout[PartCatalog.Parts[profile.part].Slot] = profile.part
@@ -183,6 +186,11 @@ function on.Profile(new)
 	profile = new
 	Garage.setProfile(new)
 	Controls.hasHorn(new.horn ~= "None")
+	refreshDisplay()
+end
+function on.Passes(new)
+	passes = new
+	Garage.passes(new)
 	refreshDisplay()
 end
 function on.Saving(state)

@@ -202,16 +202,16 @@ local MOUNT = { Engine = CF(0, 2.6, 4), Front = CF(0, 2, -8), Back = CF(0, 3.2, 
 local AXLES = { { -3.5, -4.7 }, { 3.5, -4.7 }, { -3.5, 4.9 }, { 3.5, 4.9 } }
 
 -- second: the other colour of two-tone paint
-local function buildBody(k, paint, material, second)
+local function buildBody(k, paint, material, second, glow)
 	local dark = second or paint:Lerp(C.DarkRust, 0.45)
 	k:box(CF(0, 1.7, 0), V(4.4, 0.7, 13.6), C.DarkSteel, M.Metal)
 	k:box(CF(0, 2.5, 0.2), V(5, 1.1, 6), paint, material)
 	k:wedge(CF(0, 2.6, -5), V(3.8, 1.3, 4.6), paint, material)
 	k:box(CF(0, 2.2, -5), V(3.8, 0.5, 4.6), dark, material)
-	k:box(CF(0, 3.32, -3.5) * A(0.27, 0, 0), V(0.9, 0.12, 3), second or C.Bone, M.Metal) -- racing stripe
+	k:box(CF(0, 3.32, -3.5) * A(0.27, 0, 0), V(0.9, 0.12, 3), second or C.Bone, glow and M.Neon or M.Metal) -- racing stripe
 	k:box(CF(0, 2.3, 5), V(3.4, 0.6, 4.6), dark, material)
 	for s = -1, 1, 2 do
-		k:box(CF(s * 2.6, 2.7, 0.4), V(0.5, 1.3, 5), dark, M.CorrodedMetal)
+		k:box(CF(s * 2.6, 2.7, 0.4), V(0.5, 1.3, 5), dark, glow and M.Neon or M.CorrodedMetal)
 		k:pipe(V(s * 2.2, 3, -2.2), V(s * 1.8, 5.7, -0.8), 0.38, C.Steel, M.Metal) -- roll cage
 		k:pipe(V(s * 1.8, 5.7, -0.8), V(s * 1.8, 5.7, 1.8), 0.38, C.Steel, M.Metal)
 		k:pipe(V(s * 1.8, 5.7, 1.8), V(s * 2, 2.8, 3.4), 0.38, C.Steel, M.Metal)
@@ -279,7 +279,7 @@ function CarModel.new(parent, look)
 	self.root = root
 	local paint = CarModel.shopItem("Paint", look.paint)
 	local body = Kit.new(model):group("Body")
-	buildBody(body, rgb(paint.Color), paint.Shiny and M.Foil or M.Metal, paint.Second and rgb(paint.Second))
+	buildBody(body, rgb(paint.Color), paint.Shiny and M.Foil or M.Metal, paint.Second and rgb(paint.Second), paint.Glow)
 	if look.topper and Toppers[look.topper] then
 		Toppers[look.topper](body:group("Topper", ROOF))
 	end

@@ -1,6 +1,8 @@
 -- The garage: shop, waiting list and the race button. Also the results screen.
 
 local GuiService = game:GetService("GuiService")
+local MarketplaceService = game:GetService("MarketplaceService")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 local Shared = ReplicatedStorage.Shared
@@ -30,15 +32,17 @@ local TABS = {
 	{ "Paint", "PAINT" }, { "Trail", "TRAILS" }, { "Extra", "EXTRAS" }, { "Part", "PARTS" }, { "Goals", "GOALS" }, { "Top", "TOP" },
 }
 local EXTRAS = { "Topper", "Finish", "Horn" } -- share one page
-local PAGES = { Goals = true, Top = true } -- text instead of tiles
+local PAGES = { Goals = true, Top = true, Robux = true } -- text instead of tiles
 local goals = {}
+local passes = {}
+local prices = {} -- button texts by pass, from Roblox
 
 -- { kind, item } for every tile of a page
 local function itemsFor(page)
 	local list = {}
 	if page ~= "Part" then
 		for _, kind in page == "Extra" and EXTRAS or { page } do
-			for _, item in Shop.items(kind) do
+			for _, item in Shop.items(kind, passes) do
 				table.insert(list, { kind, item })
 			end
 		end
@@ -64,9 +68,9 @@ local function refreshTiles()
 	end
 	local level = Levels.of(profile.xp)
 	for _, tile in tiles do
-		local id, field = tile.id, Shop.Fields[tile.kind]
-		local owned, worn = profile[field[1]], profile[field[2]]
-		local has = owned[id] or tab == "Part" and id == "None"
+		local id = tile.id
+		local worn = Shop.worn(profile, passes, tile.kind)
+		local has = Shop.owns(profile, passes, tile.kind, id) or tab == "Part" and id == "None"
 		local on = worn == id or tab == "Part" and id == "None" and worn == ""
 		tile.owned = has
 		local locked = not has and tile.level > level
@@ -81,6 +85,7 @@ end
 local function refreshHint()
 	e.hint.Text = pad and "LB / RB pages     A choose     X race"
 		or tab == "Top" and "All-time best of every server."
+		or tab == "Robux" and "Looks only. Nothing here makes you faster."
 		or tab == "Goals" and "New goals daily. Finish a race to bank them."
 		or tab == "Part" and "Start every race with one part already bolted on."
 		or "Looks only. Rivals will still ram you."
@@ -158,6 +163,80 @@ local function showGoals()
 	e.top.CanvasSize = UDim2.fromOffset(0, 66 + #goals * 50)
 end
 
+local KIND = { Paint = "Paint", Trail = "Trail", Topper = "Roof", Finish = "Finish effect" }
+
+-- a colour or a small model
+local function picture(kind, item, props)
+	if kind == "Topper" then
+		UI.topperIcon(item.Id, props)
+		return
+	end
+	local swatch = make("Frame", { BackgroundColor3 = Color3.fromRGB(item.Color[1], item.Color[2], item.Color[3]) }, { UI.corner(6) })
+	if item.Second then
+		make("Frame", {
+			Size = UDim2.fromScale(0.5, 1), Position = UDim2.fromScale(0.5, 0), Parent = swatch,
+			BackgroundColor3 = Color3.fromRGB(item.Second[1], item.Second[2], item.Second[3]),
+		}, { UI.corner(6) })
+	end
+	for key, value in props do
+		swatch[key] = value
+	end
+end
+
+-- Asks Roblox for the price this player pays; ours in Config may be out of date.
+local function askPrice(pass, button)
+	task.spawn(function()
+		local ok, info = pcall(function()
+			return MarketplaceService:GetProductInfoAsync(pass.Id, Enum.InfoType.GamePass)
+		end)
+		if ok and info then
+			prices[pass.Key] = info.IsForSale and info.PriceInRobux and `{info.PriceInRobux} Robux` or "Not on sale"
+			if button.Parent then
+				button.Text = prices[pass.Key]
+			end
+		end
+	end)
+end
+
+-- the passes, each with everything that is in it
+local function showPasses()
+	e.top:ClearAllChildren()
+	local y = 0
+	for i, pass in Shop.passes() do
+		local has = passes[pass.Key]
+		label({ Text = pass.Name, Font = UI.Big, TextSize = 26, TextColor3 = UI.Gold, Position = UDim2.fromOffset(0, y), Size = UDim2.fromOffset(240, 36), Parent = e.top })
+		order[i] = UI.button({
+			Name = "Pass" .. pass.Key, Text = has and "YOURS" or prices[pass.Key] or "See price", TextSize = 15, Position = UDim2.fromOffset(252, y), Size = UDim2.fromOffset(126, 36),
+			BackgroundColor3 = has and UI.Raised or UI.Good, TextColor3 = has and UI.Good or UI.Plate, Parent = e.top,
+		}, function()
+			Audio.play("Click")
+			if not passes[pass.Key] then
+				MarketplaceService:PromptGamePassPurchase(Players.LocalPlayer, pass.Id)
+			end
+		end)
+		if not has and not prices[pass.Key] then
+			askPrice(pass, order[i])
+		end
+		y += 42
+		local inside = Shop.inside(pass.Key)
+		if pass.GoldName then
+			table.insert(inside, { "Name", { Name = "Gold name" } })
+		end
+		for n, entry in inside do
+			local x, top = (n - 1) % 3 * 128, y + (n - 1) // 3 * 90
+			if entry[1] == "Name" then
+				label({ Text = "[12] You", TextSize = 16, TextColor3 = UI.Gold, TextXAlignment = Enum.TextXAlignment.Center, Position = UDim2.fromOffset(x, top), Size = UDim2.fromOffset(122, 44), Parent = e.top })
+			else
+				picture(entry[1], entry[2], { Position = UDim2.fromOffset(x + 4, top), Size = UDim2.fromOffset(114, 44), Parent = e.top })
+			end
+			label({ Text = entry[2].Name, TextSize = 14, TextXAlignment = Enum.TextXAlignment.Center, Position = UDim2.fromOffset(x, top + 46), Size = UDim2.fromOffset(122, 18), Parent = e.top })
+			label({ Text = KIND[entry[1]] or "Name tag", TextSize = 14, TextColor3 = UI.Muted, TextXAlignment = Enum.TextXAlignment.Center, Position = UDim2.fromOffset(x, top + 64), Size = UDim2.fromOffset(122, 18), Parent = e.top })
+		end
+		y += math.ceil(#inside / 3) * 90 + 14
+	end
+	e.top.CanvasSize = UDim2.fromOffset(0, y)
+end
+
 local function openTab(kind)
 	tab = kind
 	for name, button in e.tabs do
@@ -180,6 +259,8 @@ local function openTab(kind)
 		showBoards()
 	elseif kind == "Goals" then
 		showGoals()
+	elseif kind == "Robux" then
+		showPasses()
 	end
 	for i, entry in PAGES[kind] and {} or itemsFor(kind) do
 		local sort, item = entry[1], entry[2]
@@ -199,15 +280,7 @@ local function openTab(kind)
 		elseif sort == "Topper" and item.Id ~= "None" then
 			UI.topperIcon(item.Id, { Size = U(1, -8, 0, 60), Position = U(0, 4, 0, 4), Parent = button })
 		elseif item.Color then
-			local swatch = make("Frame", {
-				Size = U(1, -20, 0, 48), Position = U(0, 10, 0, 10), BackgroundColor3 = Color3.fromRGB(item.Color[1], item.Color[2], item.Color[3]), Parent = button,
-			}, { UI.corner(6) })
-			if item.Second then
-				make("Frame", {
-					Size = UDim2.fromScale(0.5, 1), Position = UDim2.fromScale(0.5, 0), Parent = swatch,
-					BackgroundColor3 = Color3.fromRGB(item.Second[1], item.Second[2], item.Second[3]),
-				}, { UI.corner(6) })
-			end
+			picture(sort, item, { Size = U(1, -20, 0, 48), Position = U(0, 10, 0, 10), Parent = button })
 		end
 		if sort == "Horn" or sort == "Finish" then
 			label({ Text = sort:upper(), TextSize = 14, BackgroundTransparency = 0.15, BackgroundColor3 = UI.Plate, TextXAlignment = Enum.TextXAlignment.Center, Position = U(0.5, -34, 0, 24), Size = UDim2.fromOffset(68, 20), Parent = button })
@@ -220,7 +293,7 @@ local function openTab(kind)
 		table.insert(tiles, tile)
 	end
 	refreshTiles()
-	link(kind == "Part" and 2 or 3)
+	link(kind == "Robux" and 1 or kind == "Part" and 2 or 3)
 	if pad and e.gui.Enabled then
 		GuiService.SelectedObject = order[1] or e.tabs[kind]
 	end
@@ -278,11 +351,20 @@ function Garage.mount(parent, send)
 
 	e.shop = UI.plate({ Position = U(0, 24, 0, 84), Size = U(0, 416, 1, -108), Parent = root })
 	e.tabs = {}
-	for i, t in TABS do
-		e.tabs[t[1]] = UI.button({ Text = t[2], Font = UI.Big, TextSize = 19, Position = UDim2.fromOffset(11 + (i - 1) * 66, 12), Size = UDim2.fromOffset(63, 40), Parent = e.shop }, function()
+	if #Shop.passes() > 0 then
+		table.insert(TABS, { "Robux", "ROBUX" })
+	end
+	local letters, x = 0, 11 -- long words get wider tabs
+	for _, t in TABS do
+		letters += #t[2] + 2
+	end
+	for _, t in TABS do
+		local wide = math.floor((397 - #TABS * 3) * (#t[2] + 2) / letters)
+		e.tabs[t[1]] = UI.button({ Text = t[2], Font = UI.Big, TextSize = 19, Position = UDim2.fromOffset(x, 12), Size = UDim2.fromOffset(wide, 40), Parent = e.shop }, function()
 			Audio.play("Click")
 			openTab(t[1])
 		end)
+		x += wide + 3
 	end
 	e.hint = label({ TextSize = 14, TextColor3 = UI.Muted, Position = U(0, 14, 0, 58), Size = U(1, -28, 0, 18), Parent = e.shop })
 	e.grid = make("ScrollingFrame", {
@@ -400,6 +482,11 @@ function Garage.daily(offer)
 	e.offer = offer.ready and offer or nil
 	e.daily.Text = `DAILY +{offer.amount}  (day {offer.streak})`
 	Garage.layout(e.compact)
+end
+
+function Garage.passes(new)
+	passes = new
+	openTab(tab) -- new looks may have joined the page
 end
 
 function Garage.goals(new)

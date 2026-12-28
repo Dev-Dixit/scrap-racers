@@ -103,7 +103,11 @@ for i, screen in SCREENS do
 	for id = 1, 8 do
 		people[id] = Fake.join(server, id, "LongPlayerName" .. id)
 	end
-	local client = Fake.client(people[1], { touch = screen.touch, size = roblox.Vector2.new(screen.w, screen.h) })
+	local client = Fake.client(people[1], { touch = screen.touch, size = roblox.Vector2.new(screen.w, screen.h), setup = function(c)
+		for id, pass in c.require(Fake.tree.shared.Config).Passes do
+			pass.Id = id
+		end
+	end })
 	Fake.run(1)
 	for id = 2, 8 do
 		Fake.act(people[id], "Hello")
@@ -115,7 +119,7 @@ for i, screen in SCREENS do
 		readable(screen, client, "garage")
 		Fake.press(client, "PARTS")
 		readable(screen, client, "parts")
-		for _, page in { "EXTRAS", "GOALS" } do
+		for _, page in { "EXTRAS", "GOALS", "ROBUX" } do
 			Fake.press(client, page)
 			check(screen, client, page)
 			readable(screen, client, page)

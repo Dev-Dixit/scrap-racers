@@ -24,6 +24,7 @@ H.test("catalogue: unique ids, promised prices, looks only", function()
 				if item.Price > 0 then
 					cheapest = math.min(cheapest, item.Price)
 				end
+				H.ok(not item.Pass or item.Price == 0 and not item.Level, "passes never cost scrap")
 				H.ok((item.Level or 1) <= Config.Levels.Max)
 				H.ok(kind ~= "Topper" or item.Id == "None" or Toppers[item.Id], `{item.Id} has no model`)
 				H.ok(kind ~= "Horn" or item.Id == "None" or Sounds["Horn" .. item.Id] ~= nil, `{item.Id} has no sound slot`)
@@ -80,9 +81,9 @@ H.test("buying: level first, then money; horns without a sound are not sold", fu
 	H.eq(p.scrap, 2500)
 	H.eq(p.topper, "Crown")
 	H.ok(not Profile.buy(p, "Topper", "Crown"), "only once")
-	H.ok(Profile.equip(p, "Topper", "None"))
-	H.ok(not Profile.equip(p, "Finish", "Goldrush"), "not owned")
-	H.ok(not Profile.buy(p, "Fields", "x") and not Profile.equip(p, "StartPartPrice", "V8"), "unknown kinds")
+	H.ok(Profile.equip(p, {}, "Topper", "None"))
+	H.ok(not Profile.equip(p, {}, "Finish", "Goldrush"), "not owned")
+	H.ok(not Profile.buy(p, "Fields", "x") and not Profile.equip(p, {}, "StartPartPrice", "V8"), "unknown kinds")
 	Sounds.HornBeep = ""
 	H.ok(not Profile.buy(p, "Horn", "Beep"))
 	H.eq(#Shop.items("Horn"), 0, "not even shown")

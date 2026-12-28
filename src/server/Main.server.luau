@@ -10,6 +10,7 @@ local Net = ReplicatedStorage.Net
 local Config = require(Shared.Config)
 local Layout = require(Shared.Layout)
 local Levels = require(Shared.Levels)
+local Shop = require(Shared.Shop)
 local Protocol = require(Shared.Protocol)
 local Builder = require(script.Parent.World.Builder)
 local Match = require(script.Parent.Match)
@@ -17,6 +18,7 @@ local Analytics = require(script.Parent.Analytics)
 local Badges = require(script.Parent.Badges)
 local Boards = require(script.Parent.Boards)
 local InputQueue = require(script.Parent.Rules.InputQueue)
+local Passes = require(script.Parent.Passes)
 local Profile = require(script.Parent.Rules.Profile)
 local Rewards = require(script.Parent.Rules.Rewards)
 local Validate = require(script.Parent.Rules.Validate)
@@ -39,6 +41,7 @@ type Seat = {
 	watching: number?, -- the car a spectator looks at
 	since: number, -- when they joined the server
 	queue: any,
+	passes: any, -- { [pass name] = true }
 	nextHorn: number,
 	taking: boolean, -- about to take over a bot's car
 	allowAction: (number) -> boolean,
@@ -161,6 +164,32 @@ local function save(seat: Seat, release: boolean)
 	end
 end
 
+-- asks Roblox again which passes the player has
+local function refreshPasses(seat: Seat)
+	local before = seat.passes
+	local passes, changed = Passes.check(seat.player, before)
+	if seat.gone then
+		return
+	elseif seat.passes ~= before then -- a purchase came in while we waited: these answers are old
+		refreshPasses(seat)
+	elseif changed then
+		seat.passes = passes
+		if seat.hello then
+			send(seat.player, "Passes", passes)
+		end
+	end
+end
+Passes.onBought(function(player, pass)
+	local seat = seats[player]
+	if seat then
+		seat.passes = table.clone(seat.passes)
+		seat.passes[pass.Key] = true
+		send(player, "Passes", seat.passes)
+		send(player, "Shop", true, "Thank you! Your new looks are on the shop pages.", true)
+		Analytics.event(player, "PassBought:" .. pass.Key)
+	end
+end)
+
 -- after anything that may have earned a badge or a place on a board
 local function honour(seat: Seat)
 	if not seat.unsaved then
@@ -239,7 +268,7 @@ local function startRace(starters: { Seat })
 			human = true,
 			key = seat.player.UserId,
 			startPart = look.part ~= "" and look.part or nil,
-			look = Profile.look(look),
+			look = Shop.look(look, seat.passes),
 			getInput = function()
 				return seat.queue:pop()
 			end,
@@ -251,7 +280,7 @@ local function startRace(starters: { Seat })
 	random:Shuffle(styles)
 	local paints = {} -- bots leave the paints that need a level to those who earned them
 	for _, item in Config.Shop.Paint do
-		if not item.Level then
+		if not item.Level and not item.Pass then
 			table.insert(paints, item)
 		end
 	end
@@ -277,7 +306,7 @@ local function startRace(starters: { Seat })
 			if event.type == "Roster" then
 				local entry = roster[event.car]
 				entry.name, entry.human, entry.key = event.name, event.human, event.key
-				entry.level = nil -- a bot has none
+				entry.level, entry.gold = nil, nil -- a bot has none
 				for key, value in event.look or {} do
 					entry[key] = value
 				end
@@ -337,6 +366,7 @@ local function openLobby()
 	phase = "Lobby"
 	timer = Config.Match.LobbyTime
 	for _, seat in seats do
+		task.spawn(refreshPasses, seat) -- a trial may be over, or a pass bought on the website
 		if seesRace(seat) then
 			seat.racing, seat.ready, seat.watching = false, false, nil
 			seat.focus.Position = GARAGE
@@ -442,6 +472,7 @@ function actions.Hello(seat: Seat)
 		return
 	end
 	seat.hello = true
+	send(seat.player, "Passes", seat.passes)
 	sendProfile(seat)
 	send(seat.player, "Boards", Boards.latest)
 	sendLobby()
@@ -479,7 +510,7 @@ function actions.Equip(seat: Seat, kind: string, id: string)
 	if stillLoading(seat) then
 		return
 	end
-	local fitted, message = Profile.equip(seat.profile, kind, id)
+	local fitted, message = Profile.equip(seat.profile, seat.passes, kind, id)
 	send(seat.player, "Shop", fitted, message)
 	if fitted then
 		sendProfile(seat)
@@ -544,7 +575,7 @@ function actions.Drive(seat: Seat)
 	seat.queue = InputQueue.new()
 	local look = seat.profile or Profile.new()
 	this:takeOver(car, {
-		name = seat.player.DisplayName, key = id, look = Profile.look(look),
+		name = seat.player.DisplayName, key = id, look = Shop.look(look, seat.passes),
 		getInput = function()
 			return seat.queue:pop()
 		end,
@@ -626,6 +657,7 @@ local function join(player: Player)
 		ready = false,
 		racing = false,
 		watching = nil,
+		passes = {},
 		nextHorn = 0,
 		taking = false,
 		since = os.clock(),
@@ -637,6 +669,7 @@ local function join(player: Player)
 	seats[player] = seat
 	player:SetAttribute("Loaded", true) -- the player's machine says Hello once it sees this
 
+	task.spawn(refreshPasses, seat)
 	local result = seat.session:load(function()
 		-- after leaving, keep trying only while there is pay to hand over
 		return closing or seat.gone and (#seat.pending == 0 or os.clock() > seat.giveUp)

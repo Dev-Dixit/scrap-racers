@@ -15,13 +15,18 @@ for class, names in {
 	end
 end
 local services = {
+	Players = {}, MarketplaceService = { GetProductInfoAsync = function(_, id)
+		return { IsForSale = true, PriceInRobux = id == 1 and 199 or 99 }
+	end },
 	TweenService = { Create = function() return { Play = function() end } end },
 	UserInputService = { InputBegan = signal, InputEnded = signal, LastInputTypeChanged = signal, GetLastInputType = function() end, TouchEnabled = true, KeyboardEnabled = false, GamepadEnabled = false },
 	GuiService = {},
 	SoundService = env.Instance.new("Folder"),
 }
 env.TweenInfo = { new = function() end }
-env.task = { delay = function() end }
+env.task = { delay = function() end, spawn = function(fn)
+	fn()
+end }
 -- the same loader, with the client's services available
 local g
 env.Color3, env.Enum = roblox.Color3, roblox.Enum
@@ -67,9 +72,9 @@ fs.writeFile(out .. "/cars.json", serde.encode("json", { parts = parts(yard) }))
 -- the shop's paints and roof ornaments
 yard = env.Instance.new("Folder")
 local paints = Config.Shop.Paint
-for i = 1, 12 do
-	local topper = Config.Shop.Topper[(i - 1) % 8 + 2].Id
-	local car = CarModel.new(yard, { paint = paints[#paints - 12 + i].Id, trail = "None", topper = topper })
+for i = 1, 7 do
+	local topper = ({ "Trophy", "Vulture", "Scorpion" })[(i - 1) % 3 + 1]
+	local car = CarModel.new(yard, { paint = paints[#paints - 7 + i].Id, trail = "None", topper = topper })
 	local at = roblox.CFrame.new(((i - 1) % 4 - 1.5) * 13, 0, ((i - 1) // 4 - 1) * 19) * roblox.CFrame.Angles(0, 0.55, 0)
 	for _, p in car.model:GetDescendants() do
 		if p:IsA("BasePart") and p ~= car.root then
@@ -132,6 +137,9 @@ end
 local screen = env.Instance.new("Folder")
 local hr, hs = Hud.mount(screen, {})
 local cr, cs = Controls.mount(screen)
+for id, pass in Config.Passes do
+	pass.Id = id
+end
 local gr, gs = Garage.mount(screen, function() end)
 local Profile = g.require(g.server.Rules.Profile)
 local p = Profile.new()
@@ -143,7 +151,7 @@ shoot("garage_phone", { { gr, gs, Garage } }, 844, 390)
 p.xp, p.toppers.Duck, p.topper = 2300, true, "Duck"
 Garage.setProfile(p)
 Garage.goals(Profile.goalsFor(p, 0, 1))
-for _, page in { "Extra", "Goals", "Paint" } do
+for _, page in { "Extra", "Goals", "Paint", "Robux" } do
 	Garage.open(page)
 	shoot("page_" .. page, { { gr, gs, Garage } }, page == "Goals" and 844 or 1280, page == "Goals" and 390 or 720)
 end

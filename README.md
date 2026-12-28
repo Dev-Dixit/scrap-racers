@@ -33,6 +33,9 @@ Open the file in Roblox Studio and press Play. To save progress, publish the pla
 - Sounds: `src/shared/Sounds.luau`, see `SOUNDS.md`
 - Badges: create them in the Creator Hub, then paste the ids into `Config.Badges` (0 means "not made yet";
   players who already earned one get it on their next visit)
+- Game passes: publish the place, create the passes in the Creator Hub (Monetization > Passes), then paste the ids
+  into `Config.Passes`. The ROBUX page appears with the first id and shows Roblox's own price. Suggested: 199, 99, 99
+- Private servers: switch them on and set the price in the Creator Hub; bots fill the empty seats
 - Horns: each of the eight shows up in the shop once its `Horn...` slot in `Sounds.luau` has a sound
 - Daily rewards, leaderboard size and everything else you may want to tune: `src/shared/Config.luau`
 
@@ -43,8 +46,11 @@ Shop: paints, trails, roof ornaments, finish effects and horns are looks only; t
 parts. Every race pays its scrap a second time as experience; some looks need a driver level (`Config.Levels`,
 `Level` in `Config.Shop`). Three daily goals (`Config.Goals`) are picked per player and pay out with the race.
 
+Game passes hold looks only. Who has one is asked from Roblox at the door and after every race and is never saved, so
+free trials and refunds end by themselves. Items belong to a pass through `Pass` in `Config.Shop`.
+
 Analytics (Creator Hub > Analytics): custom events `Joined`, `RaceStart`, `RaceJoinedLate`, `RaceFinish` (value =
-place), `RaceTimeout`, `RaceQuit` (value = race second), `LevelUp` (value = level), `Left` (value = seconds played); the Scrap economy with all
+place), `RaceTimeout`, `RaceQuit` (value = race second), `LevelUp` (value = level), `PassBought:<pass>`, `Left` (value = seconds played); the Scrap economy with all
 earnings and purchases; a first-visit funnel.
 
 ## Tests (need [Lune](https://github.com/lune-org/lune))
@@ -58,6 +64,7 @@ earnings and purchases; a first-visit funnel.
     lune run tests/layout    no overlaps and readable text on seven screen sizes, chat included
     lune run tests/launch    joining late, watching, tutorial, daily reward, badges, leaderboards, analytics
     lune run tests/progress  old saves, prices, levels, daily goals, looks and horns
+    lune run tests/passes    game passes: buying, trials, refunds, Roblox not answering
     lune run tests/garage    namesakes, sounds and music, gamepad, switching devices
 
 `tests/fakeRoblox.luau` is the stand-in for Roblox that these run on.

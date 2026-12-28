@@ -67,12 +67,14 @@ function Profile.clean(raw)
 	end
 	for kind, field in Shop.Fields do
 		for id in type(raw[field[1]]) == "table" and raw[field[1]] or {} do
-			if Shop.find(kind, id) then
+			local item = Shop.find(kind, id)
+			if item and not item.Pass then
 				p[field[1]][id] = true
 			end
 		end
 		local fitted = raw[field[2]]
-		if fitted ~= nil and p[field[1]][fitted] then
+		local item = type(fitted) == "string" and Shop.find(kind, fitted)
+		if item and (item.Pass or p[field[1]][fitted]) then -- passes are checked when the look is used
 			p[field[2]] = fitted
 		end
 	end
@@ -84,6 +86,9 @@ function Profile.buy(profile, kind, id)
 	local item, field = Shop.find(kind, id), Shop.Fields[kind]
 	if not item or not Shop.ready(kind, id) then
 		return false, "Not for sale"
+	end
+	if item.Pass then
+		return false, "Comes with a pass from the ROBUX page"
 	end
 	local owned = profile[field[1]]
 	if owned[id] then
@@ -97,29 +102,21 @@ function Profile.buy(profile, kind, id)
 	end
 	profile.scrap -= item.Price
 	owned[id] = true
-	Profile.equip(profile, kind, id)
+	Profile.equip(profile, {}, kind, id)
 	return true, "Bought", item.Price
 end
 
-function Profile.equip(profile, kind, id)
+function Profile.equip(profile, passes, kind, id)
 	if kind == "Part" and id == "None" then
 		profile.part = ""
 		return true, "Bare buggy"
 	end
 	local field = Shop.Fields[kind]
-	if not field or not profile[field[1]][id] then
+	if not field or not Shop.owns(profile, passes, kind, id) then
 		return false, "Not owned"
 	end
 	profile[field[2]] = id
 	return true, "Fitted"
-end
-
--- How others see this driver.
-function Profile.look(profile)
-	return {
-		paint = profile.paint, trail = profile.trail, topper = profile.topper, finish = profile.finish,
-		horn = profile.horn, level = (Levels.of(profile.xp)),
-	}
 end
 
 -- Today's three goals: { id, text, stat, have, need, pay }

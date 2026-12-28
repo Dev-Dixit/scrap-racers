@@ -253,6 +253,15 @@ Config.Goals = {
 	},
 }
 
+-- Sold for Robux: looks only, never scrap, experience or parts. Create each pass in the Creator Hub and paste its Id;
+-- a pass whose Id is 0 is not shown. The garage shows Roblox's own price, Price is only our suggestion.
+-- What is in a pass: every item in Config.Shop with Pass = its Key.
+Config.Passes = {
+	{ Key = "Supporter", Name = "SUPPORTER", Id = 0, Price = 199, GoldName = true },
+	{ Key = "Desert", Name = "DESERT LEGENDS", Id = 0, Price = 99 },
+	{ Key = "Neon", Name = "NEON NIGHT", Id = 0, Price = 99 },
+}
+
 Config.Horn = {
 	Cooldown = 1.5,
 	Hearing = 260, -- studs at which a horn fades out
@@ -282,6 +291,14 @@ Config.Shop = {
 		{ Id = "Emerald", Name = "Emerald", Price = 750, Color = { 22, 130, 84 }, Shiny = true, Level = 18 },
 		{ Id = "Midnight", Name = "Midnight Gold", Price = 900, Color = { 28, 28, 40 }, Second = { 214, 168, 60 }, Shiny = true, Level = 21 },
 		{ Id = "Gold", Name = "Solid Gold", Price = 1250, Color = { 232, 184, 62 }, Shiny = true, Level = 25 },
+		{ Id = "Royal", Name = "Royal", Price = 0, Color = { 92, 36, 150 }, Second = { 236, 190, 70 }, Shiny = true, Pass = "Supporter" },
+		{ Id = "Scorpion", Name = "Scorpion", Price = 0, Color = { 66, 34, 26 }, Second = { 224, 122, 36 }, Pass = "Desert" },
+		{ Id = "Mirage", Name = "Mirage", Price = 0, Color = { 230, 192, 138 }, Second = { 84, 176, 188 }, Pass = "Desert" },
+		{ Id = "Dusk", Name = "Canyon Dusk", Price = 0, Color = { 178, 66, 58 }, Second = { 52, 40, 88 }, Pass = "Desert" },
+		-- Glow: the stripe and the sills shine
+		{ Id = "NeonPink", Name = "Hot Pink", Price = 0, Color = { 30, 22, 46 }, Second = { 255, 40, 150 }, Glow = true, Pass = "Neon" },
+		{ Id = "NeonCyan", Name = "Electric Blue", Price = 0, Color = { 20, 28, 48 }, Second = { 20, 220, 245 }, Glow = true, Pass = "Neon" },
+		{ Id = "NeonLime", Name = "Acid Lime", Price = 0, Color = { 26, 36, 30 }, Second = { 160, 255, 30 }, Glow = true, Pass = "Neon" },
 	},
 	Trail = {
 		{ Id = "None", Name = "Plain Dust", Price = 0, Color = { 214, 160, 110 } },
@@ -296,6 +313,9 @@ Config.Shop = {
 		{ Id = "Blood", Name = "Red Mist", Price = 520, Color = { 220, 30, 30 }, Level = 14 },
 		{ Id = "Pearl", Name = "Pearl", Price = 650, Color = { 255, 240, 250 }, Level = 18 },
 		{ Id = "Golddust", Name = "Gold Dust", Price = 850, Color = { 255, 200, 60 }, Level = 23 },
+		{ Id = "Royal", Name = "Royal Flame", Price = 0, Color = { 130, 50, 255 }, Pass = "Supporter" },
+		{ Id = "Laser", Name = "Laser Pink", Price = 0, Color = { 255, 30, 190 }, Pass = "Neon" },
+		{ Id = "Plasma", Name = "Plasma", Price = 0, Color = { 0, 255, 220 }, Pass = "Neon" },
 	},
 	-- sits on the roof; built in client/Toppers.luau
 	Topper = {
@@ -308,6 +328,9 @@ Config.Shop = {
 		{ Id = "Propeller", Name = "Propeller Hat", Price = 330, Level = 9 },
 		{ Id = "Saucer", Name = "Flying Saucer", Price = 550, Level = 14 },
 		{ Id = "Crown", Name = "Scrap Crown", Price = 2500, Level = 30 },
+		{ Id = "Trophy", Name = "Trophy", Price = 0, Pass = "Supporter" },
+		{ Id = "Vulture", Name = "Vulture", Price = 0, Pass = "Desert" },
+		{ Id = "Scorpion", Name = "Scorpion", Price = 0, Pass = "Desert" },
 	},
 	-- everybody sees it when the car crosses the finish line
 	Finish = {
@@ -318,6 +341,9 @@ Config.Shop = {
 		{ Id = "Bubbles", Name = "Oasis Spray", Price = 500, Color = { 90, 230, 220 }, Second = { 230, 255, 250 }, Style = "Shower", Level = 12 },
 		{ Id = "Inferno", Name = "Inferno", Price = 750, Color = { 255, 170, 40 }, Second = { 220, 30, 10 }, Style = "Cloud", Level = 17 },
 		{ Id = "Goldrush", Name = "Gold Rush", Price = 1000, Color = { 255, 215, 90 }, Second = { 255, 170, 20 }, Style = "Burst", Level = 22 },
+		{ Id = "Royal", Name = "Royal Salute", Price = 0, Color = { 170, 90, 255 }, Second = { 255, 215, 90 }, Style = "Burst", Pass = "Supporter" },
+		{ Id = "Sandstorm", Name = "Sandstorm", Price = 0, Color = { 226, 176, 116 }, Second = { 160, 96, 60 }, Style = "Cloud", Pass = "Desert" },
+		{ Id = "NeonRain", Name = "Neon Rain", Price = 0, Color = { 255, 40, 200 }, Second = { 30, 255, 230 }, Style = "Shower", Pass = "Neon" },
 	},
 	-- each needs a sound: "Horn" .. Id in Sounds.luau. Horns without one are not offered.
 	Horn = {

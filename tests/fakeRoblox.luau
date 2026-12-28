@@ -369,6 +369,9 @@ function Fake.server(options)
 	remote("Input", true)
 	remote("Snapshot", true)
 	server.analytics, server.badges = {}, {}
+	-- game passes: market.owned["user:pass"], market.fail makes requests throw
+	local market = { owned = {}, finished = signal() }
+	server.market = market
 	local function note(kind)
 		return function(_, player, ...)
 			table.insert(server.analytics, { kind = kind, player = player, ... })
@@ -385,6 +388,14 @@ function Fake.server(options)
 			LogCustomEvent = note("custom"), LogEconomyEvent = note("economy"),
 			LogOnboardingFunnelStepEvent = note("onboarding"), LogFunnelStepEvent = note("funnel"),
 		},
+		MarketplaceService = { PromptGamePassPurchaseFinished = market.finished, UserOwnsGamePassAsync = function(_, id, pass)
+			assert(not market.fail, "no answer")
+			local answer = market.owned[id .. ":" .. pass] == true
+			if market.slow then
+				task.wait(market.slow)
+			end
+			return answer
+		end },
 		BadgeService = { AwardBadgeAsync = function(_, id, badge)
 			table.insert(server.badges, { id, badge })
 			return true
@@ -542,6 +553,13 @@ function Fake.client(p, options)
 			return self[n]
 		end },
 		Workspace = client.workspace, SoundService = {}, Lighting = client.lighting,
+		MarketplaceService = { PromptGamePassPurchase = function(_, who, pass)
+			assert(who == p)
+			client.prompted = pass
+		end, GetProductInfoAsync = function(_, pass)
+			assert(not server.market.fail, "no answer")
+			return { IsForSale = true, PriceInRobux = pass + 100 }
+		end },
 		GuiService = client.guiService, UserInputService = client.input,
 		TextChatService = { FindFirstChildOfClass = function() return client.chat end },
 		RunService = { BindToRenderStep = function(_, _, _, fn)
@@ -562,6 +580,9 @@ function Fake.client(p, options)
 		end },
 	}, nil, client.sounds)
 	client.require, client.modules = req, modules
+	if options.setup then
+		options.setup(client)
+	end
 	-- lune has no real screen; options.size is the usable area
 	req(tree.client.Widgets).screenSize = function()
 		return options.size or roblox.Vector2.new(1280, 662)
