@@ -130,7 +130,9 @@ function Match:knock(victim, attacker, cause)
 	self:setParts(victim)
 	victim.state.safe = Config.Ram.SafeTime
 	if attacker then
-		attacker.steals += 1
+		if not attacker.racer.finishTime then -- after the flag a bot is driving
+			attacker.steals += 1
+		end
 		local cap = PartCatalog.stats(attacker.loadout).NitroCapacity
 		attacker.state.nitro = math.min(cap, attacker.state.nitro + Config.Ram.AttackerNitro)
 	end
@@ -393,8 +395,8 @@ function Match:step()
 	end
 end
 
--- Final table, best first.
-function Match:results()
+-- best lap of anyone so far
+function Match:fastestLap()
 	local fastest
 	for _, car in self.cars do
 		local lap = car.racer.bestLap
@@ -402,6 +404,12 @@ function Match:results()
 			fastest = lap
 		end
 	end
+	return fastest
+end
+
+-- Final table, best first.
+function Match:results()
+	local fastest = self:fastestLap()
 	local list = {}
 	for place, racer in self:order() do
 		local car = self.cars[racer.id]

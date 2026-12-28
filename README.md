@@ -30,3 +30,8 @@ Open the file in Roblox Studio and press Play. To save progress, publish the pla
     lune run tests/world     nothing pokes through or stands on the road
     lune run tests/session   a whole visit: garage, race, results, second race, leaving
     lune run tests/races     bot races with statistics
+    lune run tests/saves     crashes, two servers, outages, shutdown, pay at the finish
+    lune run tests/driving   reset, falls and other physics rules
+    lune run tests/layout    no overlaps and readable text on seven screen sizes, chat included
+
+`tests/fakeRoblox.luau` is the stand-in for Roblox that these run on.

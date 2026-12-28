@@ -53,7 +53,10 @@ function CarSim.wreck(c, mode, time)
 end
 
 -- Puts the car upright on the main road, rolling, and briefly untouchable.
+-- After a reset the driver asked for it rolls slower, so the key can never win time.
 function CarSim.respawn(c)
+	local asked = c.manual > RESET.ManualCooldown - RESET.ManualTime - 0.05
+	local speed = asked and RESET.ManualSpeed or RESET.RespawnSpeed
 	local s = c.dist % Track.Length
 	if s > GAP_FROM - 230 and s < GAP_TO + 12 then
 		c.dist += GAP_FROM - 230 - s -- a run-up long enough to clear the river
@@ -61,9 +64,9 @@ function CarSim.respawn(c)
 	local x, y, z, tx, tz = Track.point(c.dist, 0)
 	c.x, c.y, c.z = x, y, z
 	c.yaw, c.yawRate = math.atan2(-tx, -tz), 0
-	c.vx, c.vy, c.vz = tx * RESET.RespawnSpeed, 0, tz * RESET.RespawnSpeed
+	c.vx, c.vy, c.vz = tx * speed, 0, tz * speed
 	c.mode, c.modeTime, c.drift, c.charge, c.boost, c.stuck = 0, 0, 0, 0, 0, 0
-	c.ghost, c.grounded, c.short = RESET.SafeTime, true, false
+	c.ghost, c.grounded, c.short = asked and RESET.ManualSafe or RESET.SafeTime, true, false
 	c.index = (Track.sampleAt(c.dist))
 end
 
@@ -78,7 +81,7 @@ function CarSim.step(c, input, stats, pace)
 
 	if c.mode ~= 0 then
 		c.modeTime -= dt
-		if c.modeTime <= 0 then
+		if c.modeTime < 0.002 then -- not 0: numbers arrive rounded, and one side would finish a step late
 			CarSim.respawn(c)
 			return
 		end
@@ -90,7 +93,7 @@ function CarSim.step(c, input, stats, pace)
 		c.yawRate *= exp(-1.5 * dt)
 	elseif input.reset and c.manual <= 0 then
 		c.manual = RESET.ManualCooldown
-		CarSim.respawn(c)
+		CarSim.wreck(c, CarSim.Fallen, RESET.ManualTime)
 		return
 	end
 

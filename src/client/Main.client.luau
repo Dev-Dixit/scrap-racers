@@ -1,13 +1,16 @@
 -- Starts the player's side: garage first, then races as the server calls them.
 
+local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterGui = game:GetService("StarterGui")
+local TextChatService = game:GetService("TextChatService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Net = ReplicatedStorage:WaitForChild("Net")
+local Config = require(Shared.Config)
 local PartCatalog = require(Shared.PartCatalog)
 local Layout = require(Shared.Layout)
 local Audio = require(script.Parent.Audio)
@@ -31,26 +34,31 @@ local display: any = nil
 local displayKey = ""
 local clock = 0
 
-for _, kind in { Enum.CoreGuiType.Backpack, Enum.CoreGuiType.Health, Enum.CoreGuiType.EmotesMenu } do
+-- the garage and the race screen list the players themselves, so Roblox's own list only covers them up
+for _, kind in { Enum.CoreGuiType.PlayerList, Enum.CoreGuiType.Backpack, Enum.CoreGuiType.Health, Enum.CoreGuiType.EmotesMenu } do
 	StarterGui:SetCoreGuiEnabled(kind, false)
 end
 
 local screens = {}
-local function mount(root, scale)
-	table.insert(screens, { root, scale })
+local setChat: () -> () = function() end
+local function mount(module, ...)
+	local root, scale = module.mount(playerGui, ...)
+	table.insert(screens, { root, scale, module.layout })
 end
-mount(Hud.mount(playerGui))
-mount(Controls.mount(playerGui))
-mount(Garage.mount(playerGui, function(...)
+mount(Hud)
+mount(Controls)
+mount(Garage, function(...)
 	Net.Action:FireServer(...)
-end))
+end)
 local function fit()
 	for _, screen in screens do
-		UI.fit(screen[1], screen[2], camera.ViewportSize)
+		local compact = UI.fit(screen[1], screen[2], UI.screenSize(screen[1].Parent))
+		screen[3](compact)
 	end
+	setChat()
 end
 fit()
-camera:GetPropertyChangedSignal("ViewportSize"):Connect(fit)
+screens[1][1].Parent:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
 Scenery.build(Workspace)
 
 -- the player's own buggy on the turntable
@@ -83,14 +91,56 @@ local function endRace()
 	held = false
 end
 
+-- Chat stays usable: it moves to whichever side is free. Track light and garage light differ.
+local trackLight = {
+	ExposureCompensation = Lighting.ExposureCompensation,
+	Brightness = Lighting.Brightness,
+	Bloom = nil :: any,
+}
+do
+	local bloom = Lighting:FindFirstChild("Bloom")
+	if bloom then
+		trackLight.Bloom = { Intensity = bloom.Intensity, Threshold = bloom.Threshold }
+	end
+end
+local chatRight = true
+setChat = function()
+	local chat = TextChatService:FindFirstChildOfClass("ChatWindowConfiguration")
+	if chat then
+		-- never wider than the strip the results leave free
+		local size = UI.screenSize(screens[1][1].Parent)
+		local free = size.X - (Garage.ResultsWidth + 24) * screens[1][2].Scale - 16
+		local scale = math.clamp(free / Config.Look.ChatWidth, 0.5, Config.Look.ChatScale)
+		chat.HorizontalAlignment = chatRight and Enum.HorizontalAlignment.Right or Enum.HorizontalAlignment.Left
+		chat.VerticalAlignment = Enum.VerticalAlignment.Center
+		chat.WidthScale, chat.HeightScale = scale, Config.Look.ChatScale
+	end
+end
+local function scene(inGarage)
+	local garage = Config.Look.Garage
+	Lighting.ExposureCompensation = inGarage and garage.ExposureCompensation or trackLight.ExposureCompensation
+	Lighting.Brightness = inGarage and garage.Brightness or trackLight.Brightness
+	local bloom = Lighting:FindFirstChild("Bloom")
+	if bloom and trackLight.Bloom then
+		bloom.Intensity = inGarage and garage.BloomIntensity or trackLight.Bloom.Intensity
+		bloom.Threshold = inGarage and garage.BloomThreshold or trackLight.Bloom.Threshold
+	end
+	chatRight = inGarage
+	setChat()
+end
+scene(true)
+
 local on = {}
 function on.Lobby(info)
 	Garage.lobby(info, player.DisplayName)
 end
-function on.Profile(new, canSave)
+function on.Profile(new)
 	profile = new
-	Garage.setProfile(new, canSave)
+	Garage.setProfile(new)
 	refreshDisplay()
+end
+function on.Saving(state)
+	Garage.saving(state)
 end
 function on.Shop(good, text)
 	Garage.message(good, text)
@@ -103,6 +153,7 @@ function on.Race(roster)
 		display = nil
 	end
 	Garage.show(false)
+	scene(false)
 	race = Race.new(Workspace, roster, player.UserId, function(packet)
 		Net.Input:FireServer(packet)
 	end)
@@ -114,6 +165,9 @@ function on.Match(event)
 end
 function on.Reward(info)
 	reward = info
+	if race and not held then
+		Hud.feed(`+{info.total} scrap`, UI.Gold)
+	end
 end
 function on.Results(rows)
 	held = true
@@ -124,6 +178,7 @@ function on.Results(rows)
 end
 function on.Garage()
 	endRace()
+	scene(true)
 	Garage.show(true)
 	refreshDisplay()
 end

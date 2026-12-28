@@ -115,13 +115,13 @@ function Controls.mount(parent)
 	local screen, root, scale = UI.screen("TouchControls", 5)
 	gui = screen
 	gui.Enabled = false
-	pad(root, "left", "<", UDim2.new(0, 80, 1, -90), 116, UI.Text)
-	pad(root, "right", ">", UDim2.new(0, 212, 1, -90), 116, UI.Text)
-	pad(root, "drift", "DRIFT", UDim2.new(1, -92, 1, -98), 132, UI.Gold)
-	pad(root, "nitro", "NITRO", UDim2.new(1, -84, 1, -232), 104, UI.Good)
-	pad(root, "brake", "BRAKE", UDim2.new(1, -214, 1, -72), 86, UI.Bad)
+	pad(root, "left", "<", UDim2.new(0, 74, 1, -80), 116, UI.Text)
+	pad(root, "right", ">", UDim2.new(0, 202, 1, -80), 116, UI.Text)
+	pad(root, "drift", "DRIFT", UDim2.new(1, -78, 1, -78), 120, UI.Gold)
+	pad(root, "nitro", "NITRO", UDim2.new(1, -196, 1, -62), 96, UI.Good)
+	pad(root, "brake", "BRAKE", UDim2.new(1, -62, 1, -186), 80, UI.Bad)
 	local again = UI.button({
-		Text = "RESET", Font = UI.Big, TextSize = 18, Size = UDim2.fromOffset(74, 44), Position = UDim2.new(1, -254, 1, -166),
+		Text = "RESET", Font = UI.Big, TextSize = 18, Size = UDim2.fromOffset(78, 42), Position = UDim2.new(1, -234, 1, -164),
 		BackgroundColor3 = UI.Plate, BackgroundTransparency = 0.35, Parent = root,
 	}, function()
 		resetWanted = true
@@ -130,6 +130,8 @@ function Controls.mount(parent)
 	gui.Parent = parent
 	return root, scale
 end
+
+function Controls.layout() end
 
 function Controls.show(on)
 	gui.Enabled = on and Controls.usesTouch()

@@ -82,6 +82,10 @@ Config.Reset = {
 	RespawnSpeed = 58,
 	SafeTime = 1.6, -- ghost time after a reset
 	ManualCooldown = 4,
+	-- pressing reset yourself: a pause and a slow roll, so it rescues but never pays
+	ManualTime = 0.8,
+	ManualSpeed = 24,
+	ManualSafe = 0.6,
 }
 
 Config.Ram = {
@@ -214,9 +218,12 @@ Config.Shop = {
 
 Config.Saving = {
 	StoreName = "ScrapRacersProfiles_v1",
-	Retries = 3,
-	RetryDelay = 1.5,
-	AutosaveEvery = 120,
+	Retries = 3, -- tries per save; loading never gives up
+	RetryDelay = 1.5, -- grows with every failed try
+	MaxRetryDelay = 10,
+	AutosaveEvery = 60, -- also renews the lock
+	LockTime = 180, -- a crashed server's lock runs out after this; must be well above AutosaveEvery
+	CloseWait = 27, -- Roblox stops a closing server after 30 seconds
 	SchemaVersion = 1,
 }
 
@@ -238,6 +245,15 @@ Config.Camera = {
 	FovNitro = 10,
 	Follow = 8,
 	Shake = 0.7,
+}
+
+-- Light. The track keeps the values set in default.project.json; the garage is seen from up close
+-- under its own lamps, so while the player is in there everything is turned down.
+Config.Look = {
+	Garage = { ExposureCompensation = -0.15, Brightness = 2, BloomIntensity = 0.15, BloomThreshold = 2.4 },
+	GarageLamp = { Brightness = 1.2, Range = 36 },
+	ChatWidth = 475, -- Roblox's own chat window, in pixels at scale 1
+	ChatScale = 0.85, -- size of Roblox's chat window, so it fits between our panels
 }
 
 Config.World = {

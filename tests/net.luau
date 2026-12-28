@@ -13,7 +13,7 @@ local function rng(seed)
 end
 
 -- Plays one race with delay (steps, one way) and packet loss. Returns visual jump statistics.
-local function play(delay, loss, seconds, alone)
+local function play(delay, loss, seconds, alone, resetEvery)
 	local random, dice = rng(5), rng(99)
 	local queue = InputQueue.new()
 	local entrants = { { name = "me", human = true, key = 1, getInput = function() return queue:pop() end } }
@@ -55,6 +55,9 @@ local function play(delay, loss, seconds, alone)
 		if me then
 			input = driver:think({ state = me.state, loadout = me.loadout, id = 1 }, { pickups = {}, cars = {}, time = client.tick / 60 }, 1 / 60)
 		end
+		if resetEvery then
+			input.reset = t % resetEvery == 0
+		end
 		local seq, inputs = client:advance(input)
 		if seq and dice() >= loss then
 			up[t + delay] = up[t + delay] or {}
@@ -69,6 +72,12 @@ H.test("alone on a clean line, prediction is exact", function()
 	local worst, _, _, match = play(4, 0, 60, true)
 	print(string.format("        worst error %.4f studs", worst))
 	H.ok(match.cars[1].state.dist > 2500, "the car actually drove")
+	H.ok(worst < 0.6, "error " .. worst)
+end)
+H.test("resets are predicted like everything else", function()
+	local worst, _, _, match = play(4, 0, 60, true, 600)
+	print(string.format("        worst error %.4f studs", worst))
+	H.ok(match.cars[1].state.dist > 1500, "the car actually drove")
 	H.ok(worst < 0.6, "error " .. worst)
 end)
 H.test("full field, 130 ms round trip, 5% loss: small corrections only", function()

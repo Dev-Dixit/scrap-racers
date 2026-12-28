@@ -15,6 +15,7 @@ local make, label = UI.make, UI.label
 local e = {} -- elements by name
 local MAP = 176
 local mapScale, mapX, mapZ
+local feedLines = 5
 
 local function buildMap(parent)
 	local plate = UI.plate({ Position = U(1, -14, 0, 14), AnchorPoint = V2(1, 0), Size = UDim2.fromOffset(MAP + 20, MAP * 0.72 + 20), Parent = parent })
@@ -48,6 +49,7 @@ local function buildMap(parent)
 	local s = Track.Main[1]
 	line(s.x, s.z - 45, s.x, s.z + 45, UI.Accent, 3)
 	e.map = center
+	e.mapPlate, e.mapFit = plate, make("UIScale", { Parent = plate })
 	e.dots = {}
 end
 
@@ -60,11 +62,11 @@ function Hud.mount(parent)
 	local top = UI.plate({ Position = U(0, 14, 0, 14), Size = UDim2.fromOffset(222, 112), Parent = root })
 	e.place = label({ Font = UI.Big, TextSize = 74, Position = U(0, 14, 0, 2), Size = UDim2.fromOffset(120, 74), TextColor3 = UI.Gold, Text = "1st", Parent = top })
 	e.lap = label({ Font = UI.Big, TextSize = 28, Position = U(0, 130, 0, 14), Size = UDim2.fromOffset(86, 28), Text = "LAP 1/3", Parent = top })
-	e.steals = label({ TextSize = 13, Position = U(0, 130, 0, 46), Size = UDim2.fromOffset(86, 18), TextColor3 = UI.Good, Text = "0 stolen", Parent = top })
+	e.steals = label({ TextSize = 14, Position = U(0, 130, 0, 46), Size = UDim2.fromOffset(86, 18), TextColor3 = UI.Good, Text = "0 stolen", Parent = top })
 	e.time = label({ Font = Enum.Font.Code, TextSize = 20, Position = U(0, 16, 0, 80), Size = UDim2.fromOffset(100, 24), Text = "0:00.00", Parent = top })
-	e.best = label({ Font = Enum.Font.Code, TextSize = 13, Position = U(0, 118, 0, 80), Size = UDim2.fromOffset(98, 24), TextColor3 = UI.Muted, Text = "", Parent = top })
+	e.best = label({ Font = Enum.Font.Code, TextSize = 14, Position = U(0, 112, 0, 80), Size = UDim2.fromOffset(108, 24), TextColor3 = UI.Muted, Text = "", Parent = top })
 
-	e.feed = make("Frame", { BackgroundTransparency = 1, Position = U(0, 14, 0, 138), Size = UDim2.fromOffset(330, 160), Parent = root }, {
+	e.feed = make("Frame", { BackgroundTransparency = 1, AnchorPoint = V2(1, 0), Position = U(1, -14, 0, 172), Size = UDim2.fromOffset(300, 128), Parent = root }, {
 		make("UIListLayout", { Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder }),
 	})
 	buildMap(root)
@@ -72,14 +74,14 @@ function Hud.mount(parent)
 	-- loadout and nitro
 	local dock = make("Frame", { BackgroundTransparency = 1, AnchorPoint = V2(0.5, 1), Position = U(0.5, 0, 1, -14), Size = UDim2.fromOffset(344, 112), Parent = root })
 	e.dock = dock
-	local tank = UI.plate({ Size = U(1, 0, 0, 22), Parent = dock })
+	local tank = UI.plate({ Size = U(1, 0, 0, 24), Parent = dock })
 	e.nitro = make("Frame", { BackgroundColor3 = UI.Good, Position = U(0, 4, 0, 4), Size = U(0.5, -8, 1, -8), Parent = tank }, { UI.corner(5) })
-	e.nitroText = label({ Size = U(1, 0, 1, 0), TextXAlignment = Enum.TextXAlignment.Center, TextSize = 12, Text = "NITRO", TextStrokeTransparency = 0.6, Parent = tank })
+	e.nitroText = label({ Size = U(1, 0, 1, 0), TextXAlignment = Enum.TextXAlignment.Center, TextSize = 14, Text = "NITRO", TextStrokeTransparency = 0.6, Parent = tank })
 	e.slots = {}
 	for i, slot in PartCatalog.Slots do
 		local plate = UI.plate({ Position = UDim2.fromOffset((i - 1) * 88, 30), Size = UDim2.fromOffset(80, 80), Parent = dock })
 		plate.BackgroundTransparency = 0.3
-		local name = label({ TextSize = 11, Position = U(0, 0, 1, -18), Size = U(1, 0, 0, 16), TextXAlignment = Enum.TextXAlignment.Center, TextColor3 = UI.Muted, Text = slot:upper(), ZIndex = 3, Parent = plate })
+		local name = label({ TextSize = 14, Position = U(0, 0, 1, -19), Size = U(1, 0, 0, 18), TextXAlignment = Enum.TextXAlignment.Center, TextColor3 = UI.Muted, Text = slot:upper(), ZIndex = 3, Parent = plate })
 		e.slots[slot] = { plate = plate, name = name }
 	end
 
@@ -88,7 +90,7 @@ function Hud.mount(parent)
 	label({ TextSize = 15, Position = U(1, -40, 1, -36), Size = UDim2.fromOffset(40, 18), TextColor3 = UI.Muted, Text = "MPH", Parent = e.speedBox })
 
 	-- drift charge
-	e.charge = UI.plate({ AnchorPoint = V2(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.72), Size = UDim2.fromOffset(150, 14), Visible = false, Parent = root })
+	e.charge = UI.plate({ AnchorPoint = V2(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.66), Size = UDim2.fromOffset(150, 14), Visible = false, Parent = root })
 	e.chargeFill = make("Frame", { BackgroundColor3 = UI.Gold, Position = U(0, 3, 0, 3), Size = U(0, 0, 1, -6), Parent = e.charge }, { UI.corner(4) })
 
 	e.shout = label({
@@ -99,10 +101,29 @@ function Hud.mount(parent)
 		Font = UI.Big, TextSize = 40, AnchorPoint = V2(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.2), Size = UDim2.fromOffset(800, 46),
 		TextXAlignment = Enum.TextXAlignment.Center, TextStrokeTransparency = 0.4, TextTransparency = 1, Text = "", Parent = root,
 	})
-	e.keys = UI.plate({ AnchorPoint = V2(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.56), Size = UDim2.fromOffset(620, 40), Parent = root })
-	e.keysText = label({ TextSize = 16, Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center, Parent = e.keys })
+	e.keys = UI.plate({ AnchorPoint = V2(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.74), Size = UDim2.fromOffset(780, 40), Parent = root })
+	e.keysText = label({ TextSize = 16, TextWrapped = true, Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center, Parent = e.keys })
 	gui.Parent = parent
 	return root, scale
+end
+
+-- compact: phones. The dock moves to the top, out of the way of thumbs.
+function Hud.layout(compact)
+	e.mapFit.Scale = compact and 0.72 or 1
+	e.dock.AnchorPoint = compact and V2(0.5, 0) or V2(0.5, 1)
+	e.dock.Position = compact and U(0.5, 24, 0, 14) or U(0.5, 0, 1, -14)
+	e.feed.AnchorPoint = compact and V2(0, 0) or V2(1, 0)
+	e.feed.Position = compact and U(0, 14, 0, 134) or U(1, -14, 0, 172)
+	e.feed.Size = UDim2.fromOffset(300, compact and 76 or 128)
+	feedLines = compact and 3 or 5
+	e.shout.TextSize = compact and 84 or 120
+	e.shout.Position = UDim2.fromScale(0.5, compact and 0.6 or 0.34)
+	e.news.TextSize = compact and 30 or 40
+	e.news.Position = UDim2.fromScale(0.5, compact and 0.42 or 0.2)
+	-- on phones the hint sits between the two groups of buttons
+	e.keys.AnchorPoint = compact and V2(0.5, 1) or V2(0.5, 0.5)
+	e.keys.Size = compact and UDim2.fromOffset(300, 52) or UDim2.fromOffset(780, 40)
+	e.keys.Position = compact and U(0.5, 8, 1, -12) or UDim2.fromScale(0.5, 0.74)
 end
 
 local function flash(item, text, color, hold)
@@ -126,7 +147,7 @@ local order = 0
 function Hud.feed(text, color)
 	order -= 1 -- newest on top
 	local line = label({
-		LayoutOrder = order, TextSize = 14, Size = UDim2.fromOffset(330, 22), Text = "  " .. text, TextColor3 = color or UI.Text,
+		LayoutOrder = order, TextSize = 14, Size = U(1, 0, 0, 22), Text = "  " .. text, TextColor3 = color or UI.Text,
 		BackgroundTransparency = 0.45, BackgroundColor3 = UI.Plate, TextTruncate = Enum.TextTruncate.AtEnd, Parent = e.feed,
 	})
 	UI.corner(5).Parent = line
@@ -137,7 +158,7 @@ function Hud.feed(text, color)
 			table.insert(lines, child)
 		end
 	end
-	if #lines > 5 then
+	if #lines > feedLines then
 		table.sort(lines, function(a, b)
 			return a.LayoutOrder > b.LayoutOrder
 		end)
@@ -151,7 +172,7 @@ function Hud.show(on, roster, myId, touch)
 		return
 	end
 	e.speedBox.Visible = not touch
-	e.keysText.Text = touch and "Hold DRIFT in bends, release for a boost.  Ram rivals to steal parts!"
+	e.keysText.Text = touch and "Hold DRIFT in bends.\nRam rivals to steal parts!"
 		or "WASD drive    SPACE drift    SHIFT nitro    R reset    Ram rivals to steal parts!"
 	e.loadout = nil
 	for _, dot in e.dots do

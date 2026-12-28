@@ -23,8 +23,12 @@ local GARAGE = Vector3.new(Layout.Garage.x, Layout.Garage.y + 6, Layout.Garage.z
 
 type Seat = {
 	player: Player,
-	profile: any,
-	canSave: boolean,
+	session: any, -- the visit's hold on the save, see Store
+	profile: any, -- nil while the save is loading
+	pending: { (any) -> () }, -- changes to make once the profile is here
+	unsaved: boolean, -- Studio without access to saves
+	gone: boolean,
+	giveUp: number,
 	hello: boolean,
 	ready: boolean,
 	racing: boolean,
@@ -39,6 +43,8 @@ local phase = "Lobby" -- Lobby, Race, Results
 local timer = Config.Match.LobbyTime
 local match: any = nil
 local winStreak = 0
+local closing = false
+local paid: { [number]: boolean } = {} -- who has been paid for this race, by user id
 local random = Random.new()
 
 local function send(player: Player, ...)
@@ -83,6 +89,9 @@ local function sendLobby()
 end
 
 local function updateStats(seat: Seat)
+	if not seat.profile then
+		return
+	end
 	local stats = seat.player:FindFirstChild("leaderstats")
 	if not stats then
 		local folder = Instance.new("Folder")
@@ -101,8 +110,63 @@ local function updateStats(seat: Seat)
 end
 
 local function sendProfile(seat: Seat)
+	if not seat.profile then
+		send(seat.player, "Saving", "loading")
+		return
+	end
 	updateStats(seat)
-	send(seat.player, "Profile", seat.profile, seat.canSave)
+	send(seat.player, "Profile", seat.profile)
+	send(seat.player, "Saving", seat.unsaved and "off" or "ready")
+end
+
+-- Changes the profile now, or as soon as it has loaded.
+local function change(seat: Seat, fn: (any) -> ())
+	if seat.profile then
+		fn(seat.profile)
+	else
+		table.insert(seat.pending, fn)
+	end
+end
+
+local function save(seat: Seat, release: boolean)
+	if not seat.profile or seat.unsaved then
+		return
+	end
+	if seat.session:save(release) == "lost" and not seat.gone then
+		-- another server owns this save: playing on here would be for nothing
+		seat.player:Kick("Your save was opened on another server. Please rejoin.")
+	end
+end
+
+-- Pays a racer. The first call per race counts, all others do nothing.
+local function pay(car: any, position: number, finished: boolean)
+	local player = car.human and Players:GetPlayerByUserId(car.key)
+	local seat = player and seats[player]
+	if not seat or paid[car.key] then
+		return
+	end
+	paid[car.key] = true
+	local bestLap, steals = car.racer.bestLap, car.steals
+	local result = {
+		position = position,
+		finished = finished,
+		steals = steals,
+		bestLapOfRace = bestLap ~= nil and bestLap == match:fastestLap(), -- as things stand at the flag
+		firstRace = seat.profile ~= nil and seat.profile.races == 0,
+	}
+	local reward, lines = Rewards.forRace(result)
+	change(seat, function(profile)
+		if not result.firstRace and profile.races == 0 then -- only known now that the save is here
+			result.firstRace = true
+			reward = Rewards.forRace(result)
+		end
+		Profile.addRace(profile, reward, finished and position or 0, steals, bestLap)
+	end)
+	send(seat.player, "Reward", { total = reward, lines = lines, position = position })
+	if seat.profile then
+		sendProfile(seat)
+		task.spawn(save, seat, false)
+	end
 end
 
 ---------------------------------------------------------------- races
@@ -113,13 +177,14 @@ local function startRace(starters: { Seat })
 		local seat = starters[i]
 		seat.racing, seat.ready = true, false
 		seat.queue = InputQueue.new()
+		local look = seat.profile or Profile.new()
 		table.insert(entrants, {
 			name = seat.player.DisplayName,
 			human = true,
 			key = seat.player.UserId,
-			startPart = seat.profile.part ~= "" and seat.profile.part or nil,
-			paint = seat.profile.paint,
-			trail = seat.profile.trail,
+			startPart = look.part ~= "" and look.part or nil,
+			paint = look.paint,
+			trail = look.trail,
 			getInput = function()
 				return seat.queue:pop()
 			end,
@@ -153,6 +218,9 @@ local function startRace(starters: { Seat })
 			for _, seat in each(isRacing) do
 				send(seat.player, "Match", event)
 			end
+			if event.type == "Finish" then
+				pay(match.cars[event.car], event.position, true)
+			end
 		end,
 	})
 	local roster = {}
@@ -162,6 +230,7 @@ local function startRace(starters: { Seat })
 			paint = entrant.paint, trail = entrant.trail,
 		}
 	end
+	table.clear(paid)
 	phase = "Race"
 	for _, seat in each(isRacing) do
 		send(seat.player, "Race", roster)
@@ -181,23 +250,7 @@ local function finishRace()
 		if r.human then
 			humans = true
 			humanWon = humanWon or r.position == 1
-			local player = Players:GetPlayerByUserId(r.key)
-			local seat = player and seats[player]
-			if seat then
-				local reward, lines = Rewards.forRace({
-					position = r.position,
-					finished = r.finished,
-					steals = r.steals,
-					bestLapOfRace = r.bestLapOfRace,
-					firstRace = seat.profile.races == 0,
-				})
-				Profile.addRace(seat.profile, reward, r.finished and r.position or 0, r.steals, r.bestLap)
-				send(seat.player, "Reward", { total = reward, lines = lines, position = r.position })
-				sendProfile(seat)
-				if seat.canSave then
-					task.spawn(Store.save, seat.player.UserId, seat.profile, false)
-				end
-			end
+			pay(match.cars[r.id], r.position, r.finished) -- those who ran out of time
 		end
 	end
 	if humans then
@@ -317,7 +370,18 @@ function actions.Ready(seat: Seat, ready: boolean)
 	end
 end
 
+local function stillLoading(seat: Seat)
+	if not seat.profile then
+		send(seat.player, "Shop", false, "Your save is still loading")
+		return true
+	end
+	return false
+end
+
 function actions.Buy(seat: Seat, kind: string, id: string)
+	if stillLoading(seat) then
+		return
+	end
 	local bought, message = Profile.buy(seat.profile, kind, id)
 	send(seat.player, "Shop", bought, message)
 	if bought then
@@ -326,6 +390,9 @@ function actions.Buy(seat: Seat, kind: string, id: string)
 end
 
 function actions.Equip(seat: Seat, kind: string, id: string)
+	if stillLoading(seat) then
+		return
+	end
 	local fitted, message = Profile.equip(seat.profile, kind, id)
 	send(seat.player, "Shop", fitted, message)
 	if fitted then
@@ -369,19 +436,15 @@ local function join(player: Player)
 	focus.Position = GARAGE
 	focus.Parent = Workspace
 	player.ReplicationFocus = focus
-	local profile, canSave = Store.load(player.UserId)
-	if player.Parent ~= Players then -- left while loading
-		focus:Destroy()
-		if canSave then
-			Store.save(player.UserId, profile, true)
-		end
-		return
-	end
 	local N = Config.Net
-	seats[player] = {
+	local seat: Seat = {
 		player = player,
-		profile = profile,
-		canSave = canSave,
+		session = Store.session(player.UserId),
+		profile = nil,
+		pending = {},
+		unsaved = false,
+		gone = false,
+		giveUp = math.huge,
 		hello = false,
 		ready = false,
 		racing = false,
@@ -390,7 +453,29 @@ local function join(player: Player)
 		allowInput = Validate.limiter(N.InputPacketsPerSecond, N.InputPacketBurst),
 		focus = focus,
 	}
+	seats[player] = seat
 	player:SetAttribute("Loaded", true) -- the player's machine says Hello once it sees this
+
+	local result = seat.session:load(function()
+		-- after leaving, keep trying only while there is pay to hand over
+		return closing or seat.gone and (#seat.pending == 0 or os.clock() > seat.giveUp)
+	end)
+	if result == "cancelled" then
+		return
+	end
+	seat.unsaved = result == "unsaved"
+	seat.profile = seat.session.profile
+	for _, fn in seat.pending do
+		fn(seat.profile)
+	end
+	table.clear(seat.pending)
+	if seat.gone then
+		save(seat, true)
+	elseif seat.hello then
+		sendProfile(seat)
+	else
+		updateStats(seat)
+	end
 end
 
 local function leave(player: Player)
@@ -399,14 +484,14 @@ local function leave(player: Player)
 		return
 	end
 	seats[player] = nil
+	seat.gone = true
+	seat.giveUp = os.clock() + Config.Saving.LockTime * 2
 	seat.focus:Destroy()
 	if match and seat.racing then
 		match:toBot(player.UserId)
 	end
 	sendLobby()
-	if seat.canSave then
-		Store.save(player.UserId, seat.profile, true)
-	end
+	save(seat, true)
 end
 
 Players.PlayerAdded:Connect(join)
@@ -416,16 +501,13 @@ for _, player in Players:GetPlayers() do
 end
 
 game:BindToClose(function()
-	local waiting = 0
+	closing = true
 	for player in table.clone(seats) do
-		waiting += 1
-		task.spawn(function()
-			leave(player)
-			waiting -= 1
-		end)
+		task.spawn(leave, player)
 	end
+	-- includes saves that PlayerRemoving started before this ran
 	local start = os.clock()
-	while waiting > 0 and os.clock() - start < 25 do
+	while Store.busy() > 0 and os.clock() - start < Config.Saving.CloseWait do
 		task.wait(0.1)
 	end
 end)
@@ -434,8 +516,8 @@ task.spawn(function()
 	while true do
 		task.wait(Config.Saving.AutosaveEvery)
 		for player, seat in table.clone(seats) do
-			if seat.canSave and seats[player] then
-				Store.save(player.UserId, seat.profile, false)
+			if seats[player] then
+				task.spawn(save, seat, false)
 			end
 		end
 	end

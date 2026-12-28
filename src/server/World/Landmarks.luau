@@ -96,12 +96,13 @@ end
 function Landmarks.garage(kit)
 	local G = Layout.Garage
 	local k = kit:group("Garage", CF(G.x, G.y - 0.8, G.z) * A(0, G.yaw, 0))
-	k:box(CF(0, 0, 4), V(54, 1.6, 44), C.Concrete, M.Concrete)
+	-- dark, matt surfaces: the camera is close and the lamps are near
+	k:box(CF(0, 0, 4), V(54, 1.6, 44), Color3.fromRGB(104, 96, 90), M.Concrete)
 	k:cyl(CF(0, 1, 0), 0.6, 19, C.DarkSteel, M.DiamondPlate)
-	k:cyl(CF(0, 0.95, 0), 0.5, 20, C.Lamp, M.Neon)
+	k:cyl(CF(0, 0.95, 0), 0.5, 20, Color3.fromRGB(150, 84, 34), M.Neon)
 	for i = 0, 9 do -- patchwork back wall
 		local x = -24.3 + i * 5.4
-		local color = ({ C.Rust, C.FadedTeal, C.PaleRust, C.DarkRust, C.OldWood })[i % 5 + 1]
+		local color = ({ C.DarkRust, C.Teal:Lerp(C.DarkSteel, 0.4), C.Rust:Lerp(C.DarkSteel, 0.35), C.DarkSteel:Lerp(C.Steel, 0.3), C.Wood })[i % 5 + 1]
 		k:box(CF(x, 11, 25), V(5.4, 21 + (i * 7) % 3, 0.8), color, i % 5 == 4 and M.WoodPlanks or M.CorrodedMetal)
 	end
 	for sx = -1, 1, 2 do
@@ -116,9 +117,7 @@ function Landmarks.garage(kit)
 		k:box(CF(0, 22.6, z), V(54, 1.4, 1.2), C.DarkSteel, M.Metal)
 	end
 	for i = 0, 5 do
-		if i ~= 3 then -- a hole in the roof lets the sun in
-			k:box(CF(-22.5 + i * 9, 23.8, 5), V(9, 0.5, 44), i % 2 == 0 and C.Rust or C.PaleRust, M.CorrodedMetal)
-		end
+		k:box(CF(-22.5 + i * 9, 23.8, 5), V(9, 0.5, 44), i % 2 == 0 and C.Rust or C.PaleRust, M.CorrodedMetal)
 	end
 	local sign = k:box(CF(0, 27.5, -16.5), V(34, 6, 0.6), C.DarkRust, M.CorrodedMetal)
 	k:text(sign, Enum.NormalId.Front, "THE CHOP SHOP", C.Lamp)
@@ -126,7 +125,8 @@ function Landmarks.garage(kit)
 	for _, x in { -13, 13 } do
 		k:pipe(V(x, 22, 2), V(x, 17, 2), 0.2, C.DarkSteel, M.Metal)
 		k:cyl(CF(x, 16.6, 2), 1, 4, C.Teal, M.Metal)
-		k:light(k:cyl(CF(x, 16, 2), 0.3, 3.2, C.Lamp, M.Neon), C.Lamp, 44, 2.4)
+		local lamp = Config.Look.GarageLamp
+		k:light(k:cyl(CF(x, 16, 2), 0.3, 3.2, C.Lamp, M.Neon), Color3.fromRGB(255, 232, 206), lamp.Range, lamp.Brightness)
 	end
 	-- workbench, tools, tyres, barrels, chain hoist
 	k:box(CF(-13, 4.4, 21.5), V(20, 0.8, 5), C.Wood, M.WoodPlanks)

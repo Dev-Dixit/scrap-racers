@@ -113,10 +113,24 @@ function UI.screen(name, order)
 	return gui, root, scale
 end
 
+-- Usable size of a screen, without the top bar and phone notches.
+function UI.screenSize(gui)
+	return gui.AbsoluteSize
+end
+
+-- Phones get a compact layout on a small canvas (at least 820 x 380), so text stays readable.
+-- Returns true for the compact one.
 function UI.fit(root, scale, size)
-	local s = math.clamp(math.min(size.X / 1180, size.Y / 700), 0.5, 1.6)
+	local compact = size.Y < 520
+	local s
+	if compact then
+		s = math.clamp(math.min(size.X / 820, size.Y / 380), 0.6, 1.4)
+	else
+		s = math.clamp(math.min(size.X / 1180, size.Y / 640), 0.7, 1.6)
+	end
 	scale.Scale = s
 	root.Size = UDim2.fromScale(1 / s, 1 / s)
+	return compact
 end
 
 function UI.time(t)

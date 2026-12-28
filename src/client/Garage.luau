@@ -7,7 +7,7 @@ local PartCatalog = require(Shared.PartCatalog)
 local Audio = require(script.Parent.Audio)
 local UI = require(script.Parent.Widgets)
 
-local Garage = {}
+local Garage = { ResultsWidth = 760 }
 local V2, U = Vector2.new, UDim2.new
 local make, label = UI.make, UI.label
 
@@ -35,6 +35,9 @@ end
 
 local function refreshTiles()
 	if not profile then
+		for _, tile in tiles do
+			tile.state.Text = "..."
+		end
 		return
 	end
 	local owned, worn = profile[FIELD[tab][1]], profile[FIELD[tab][2]]
@@ -62,6 +65,8 @@ local function openTab(kind)
 		end
 	end
 	tiles = {}
+	-- parts have a line of explanation and need wider tiles
+	e.cells.CellSize = kind == "Part" and UDim2.fromOffset(188, 142) or UDim2.fromOffset(122, 112)
 	e.grid.CanvasPosition = Vector2.zero
 	e.hint.Text = kind == "Part" and "Start every race with one part already bolted on." or "Looks only. Rivals will still ram you."
 	for i, item in itemsFor(kind) do
@@ -73,15 +78,15 @@ local function openTab(kind)
 		tile.stroke = UI.stroke(UI.Edge, 2)
 		tile.stroke.Parent = button
 		if item.Part then
-			UI.partIcon(item.Id, { Size = U(1, -8, 0, 62), Position = U(0, 4, 0, 4), Parent = button })
+			UI.partIcon(item.Id, { Size = U(1, -8, 0, 58), Position = U(0, 4, 0, 4), Parent = button })
 		elseif item.Color then
 			make("Frame", {
 				Size = U(1, -20, 0, 48), Position = U(0, 10, 0, 10), BackgroundColor3 = Color3.fromRGB(item.Color[1], item.Color[2], item.Color[3]), Parent = button,
 			}, { UI.corner(6) })
 		end
-		label({ Text = item.Name, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Center, Position = U(0, 2, 0, 66), Size = U(1, -4, 0, 16), TextTruncate = Enum.TextTruncate.AtEnd, Parent = button })
+		label({ Text = item.Name, TextSize = 14, TextXAlignment = Enum.TextXAlignment.Center, Position = U(0, 2, 0, 66), Size = U(1, -4, 0, 18), TextTruncate = Enum.TextTruncate.AtEnd, Parent = button })
 		if item.Hint then
-			label({ Text = item.Hint, TextSize = 10, Font = Enum.Font.Gotham, TextWrapped = true, TextColor3 = UI.Muted, TextXAlignment = Enum.TextXAlignment.Center, Position = U(0, 5, 0, 82), Size = U(1, -10, 0, 24), Parent = button })
+			label({ Text = item.Hint, TextSize = 14, Font = Enum.Font.Gotham, TextWrapped = true, TextColor3 = UI.Muted, TextXAlignment = Enum.TextXAlignment.Center, Position = U(0, 5, 0, 84), Size = U(1, -10, 0, 32), Parent = button })
 		end
 		tile.state = label({ Text = "", TextSize = 14, TextXAlignment = Enum.TextXAlignment.Center, Position = U(0, 0, 1, -22), Size = U(1, 0, 0, 18), Parent = button })
 		tiles[item.Id] = tile
@@ -93,36 +98,33 @@ function Garage.mount(parent, send)
 	act = send
 	local gui, root, scale = UI.screen("Garage", 3)
 	e.gui, e.root = gui, root
-	label({ Font = UI.Big, TextSize = 64, Text = "SCRAP RACERS", TextColor3 = UI.Accent, TextStrokeTransparency = 0.3, Position = U(0, 26, 0, 10), Size = UDim2.fromOffset(460, 66), Parent = root })
+	e.title = label({ Font = UI.Big, TextSize = 64, Text = "SCRAP RACERS", TextColor3 = UI.Accent, TextStrokeTransparency = 0.3, Position = U(0, 26, 0, 10), Size = UDim2.fromOffset(460, 66), Parent = root })
 
-	local shop = UI.plate({ Position = U(0, 24, 0, 84), Size = U(0, 416, 1, -108), Parent = root })
+	e.shop = UI.plate({ Position = U(0, 24, 0, 84), Size = U(0, 416, 1, -108), Parent = root })
 	e.tabs = {}
 	for i, t in TABS do
-		e.tabs[t[1]] = UI.button({ Text = t[2], Font = UI.Big, TextSize = 24, Position = UDim2.fromOffset(12 + (i - 1) * 132, 12), Size = UDim2.fromOffset(126, 40), Parent = shop }, function()
+		e.tabs[t[1]] = UI.button({ Text = t[2], Font = UI.Big, TextSize = 24, Position = UDim2.fromOffset(12 + (i - 1) * 132, 12), Size = UDim2.fromOffset(126, 40), Parent = e.shop }, function()
 			Audio.play("Click")
 			openTab(t[1])
 		end)
 	end
-	e.hint = label({ TextSize = 13, TextColor3 = UI.Muted, Position = U(0, 14, 0, 58), Size = U(1, -28, 0, 18), Parent = shop })
+	e.hint = label({ TextSize = 14, TextColor3 = UI.Muted, Position = U(0, 14, 0, 58), Size = U(1, -28, 0, 18), Parent = e.shop })
 	e.grid = make("ScrollingFrame", {
 		BackgroundTransparency = 1, Position = U(0, 10, 0, 82), Size = U(1, -16, 1, -118), ScrollBarThickness = 5, ScrollBarImageColor3 = UI.Edge,
-		CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, Parent = shop,
+		CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, Parent = e.shop,
 	}, {
-		make("UIGridLayout", { CellSize = UDim2.fromOffset(122, 130), CellPadding = UDim2.fromOffset(8, 8), SortOrder = Enum.SortOrder.LayoutOrder }),
 		make("UIPadding", { PaddingTop = UDim.new(0, 3), PaddingLeft = UDim.new(0, 3) }),
 	})
-	e.message = label({ TextSize = 14, TextColor3 = UI.Gold, Position = U(0, 14, 1, -30), Size = U(1, -28, 0, 20), Text = "", Parent = shop })
+	e.cells = make("UIGridLayout", { CellPadding = UDim2.fromOffset(8, 8), SortOrder = Enum.SortOrder.LayoutOrder, Parent = e.grid })
+	e.message = label({ TextSize = 14, TextColor3 = UI.Gold, Position = U(0, 14, 1, -30), Size = U(1, -28, 0, 20), Text = "", Parent = e.shop })
 
 	local purse = UI.plate({ AnchorPoint = V2(1, 0), Position = U(1, -24, 0, 14), Size = UDim2.fromOffset(230, 50), Parent = root })
 	e.scrap = label({ Font = UI.Big, TextSize = 32, TextColor3 = UI.Gold, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1), Text = "", Parent = purse })
-	e.record = label({ TextSize = 13, TextXAlignment = Enum.TextXAlignment.Right, TextStrokeTransparency = 0.6, AnchorPoint = V2(1, 0), Position = U(1, -26, 0, 70), Size = UDim2.fromOffset(560, 18), Text = "", Parent = root })
+	e.record = label({ TextSize = 14, TextXAlignment = Enum.TextXAlignment.Right, TextStrokeTransparency = 0.6, AnchorPoint = V2(1, 0), Position = U(1, -26, 0, 70), Size = UDim2.fromOffset(560, 18), Text = "", Parent = root })
 
-	local list = UI.plate({ AnchorPoint = V2(1, 1), Position = U(1, -24, 1, -118), Size = UDim2.fromOffset(290, 60), AutomaticSize = Enum.AutomaticSize.Y, Parent = root }, {
-		make("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 3) }),
-		make("UIPadding", { PaddingTop = UDim.new(0, 8), PaddingBottom = UDim.new(0, 8), PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12) }),
-	})
+	local list = UI.plate({ AnchorPoint = V2(1, 1), Size = UDim2.fromOffset(290, 60), Parent = root })
 	e.list = list
-	e.status = label({ LayoutOrder = 0, TextSize = 14, TextWrapped = true, TextColor3 = UI.Muted, Size = U(1, 0, 0, 36), Text = "Opening the garage...", Parent = list })
+	e.status = label({ TextSize = 14, TextWrapped = true, TextColor3 = UI.Muted, Position = UDim2.fromOffset(12, 6), Size = U(1, -24, 0, 36), Text = "Opening the garage...", Parent = list })
 	e.go = UI.button({
 		AnchorPoint = V2(1, 1), Position = U(1, -24, 1, -24), Size = UDim2.fromOffset(290, 82), Font = UI.Big, TextSize = 52,
 		Text = "RACE!", BackgroundColor3 = UI.Accent, TextColor3 = UI.Plate, Parent = root,
@@ -136,7 +138,7 @@ function Garage.mount(parent, send)
 	UI.stroke(UI.Gold, 3).Parent = e.go
 
 	-- results
-	e.results = UI.plate({ AnchorPoint = V2(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(760, 476), Visible = false, Parent = root })
+	e.results = UI.plate({ AnchorPoint = V2(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(Garage.ResultsWidth, 476), Visible = false, Parent = root })
 	e.results.BackgroundTransparency = 0.05
 	e.headline = label({ Font = UI.Big, TextSize = 52, Position = U(0, 24, 0, 10), Size = U(1, -48, 0, 56), Text = "", Parent = e.results })
 	e.table_ = make("Frame", { BackgroundTransparency = 1, Position = U(0, 20, 0, 74), Size = UDim2.fromOffset(460, 380), Parent = e.results })
@@ -147,11 +149,44 @@ function Garage.mount(parent, send)
 	return root, scale
 end
 
-function Garage.setProfile(new, canSave)
+-- compact: phones. The list sits above the button instead of beside it, the results use small rows.
+function Garage.layout(compact)
+	e.compact = compact
+	e.title.Visible = not compact and not e.results.Visible
+	e.shop.Position = compact and U(0, 12, 0, 8) or U(0, 24, 0, 84)
+	e.shop.Size = U(0, 416, 1, compact and -16 or -108)
+	e.list.Position = compact and U(1, -12, 1, -90) or U(1, -326, 1, -24)
+	e.go.Position = U(1, compact and -12 or -24, 1, compact and -8 or -24)
+	e.go.Size = UDim2.fromOffset(290, compact and 74 or 82)
+	e.record.Visible = not compact and not e.results.Visible
+	-- on large screens the results leave room for chat on the left
+	e.results.AnchorPoint = compact and V2(0.5, 0.5) or V2(1, 0.5)
+	e.results.Position = compact and UDim2.fromScale(0.5, 0.5) or U(1, -24, 0.5, 0)
+	e.results.Size = UDim2.fromOffset(Garage.ResultsWidth, compact and 368 or 476)
+	e.headline.TextSize = compact and 34 or 52
+	e.headline.Position = U(0, 24, 0, compact and 2 or 10)
+	e.headline.Size = U(1, -48, 0, compact and 40 or 56)
+	e.table_.Position = U(0, 20, 0, compact and 42 or 74)
+	e.table_.Size = U(0, 460, 1, compact and -48 or -90)
+	e.pay.Position = U(0, 504, 0, compact and 42 or 74)
+	e.pay.Size = U(0, 236, 1, compact and -48 or -90)
+end
+
+function Garage.setProfile(new)
 	profile = new
 	refreshTiles()
-	if not canSave then
-		e.message.Text = "Saving is unavailable: progress lasts for this visit only."
+end
+
+-- state: "loading" (nothing about the player is known yet), "ready", or "off" (Studio without saves)
+function Garage.saving(state)
+	if state == "loading" then
+		e.scrap.Text = "LOADING SAVE"
+		e.record.Text = "Your save is loading. You can race; your pay is added when it arrives."
+		Garage.message(true, "Your save is loading. The shop opens when it is here.")
+	elseif state == "off" then
+		Garage.message(false, "Studio test: nothing is saved.")
+	else
+		Garage.message(true, "")
 	end
 end
 
@@ -173,11 +208,13 @@ function Garage.lobby(info, myName)
 			ready, mine = p.ready, i
 		end
 		label({
-			Name = "Row", LayoutOrder = i, TextSize = 15, Size = U(1, 0, 0, 20), TextTruncate = Enum.TextTruncate.AtEnd,
-			Text = p.name .. (p.racing and "  - racing" or p.ready and "  - ready" or ""),
+			Name = "Row", TextSize = 14, Size = U(0.5, -16, 0, 20), TextTruncate = Enum.TextTruncate.AtEnd,
+			Position = U((i - 1) % 2 * 0.5, 12, 0, 44 + (i - 1) // 2 * 21), -- two columns
+			Text = (p.ready and "[ready] " or p.racing and "[racing] " or "") .. p.name,
 			TextColor3 = p.ready and UI.Good or p.racing and UI.Accent or UI.Text, Parent = e.list,
 		})
 	end
+	e.list.Size = UDim2.fromOffset(290, 52 + math.ceil(#info.players / 2) * 21)
 	local waiting = info.phase ~= "Lobby"
 	e.locked = info.loading or waiting or mine == 0
 	if info.loading then
@@ -201,6 +238,7 @@ function Garage.show(on)
 			child.Visible = true
 		end
 	end
+	Garage.layout(e.compact)
 end
 
 function Garage.showResults(rows, reward, myKey)
@@ -213,8 +251,9 @@ function Garage.showResults(rows, reward, myKey)
 	e.table_:ClearAllChildren()
 	e.pay:ClearAllChildren()
 	local columns = { { 0, 40 }, { 44, 180 }, { 226, 90 }, { 318, 88 }, { 408, 52 } }
-	local function row(y, cells, color, back)
-		local frame = make("Frame", { Position = UDim2.fromOffset(0, y), Size = U(1, 0, 0, 36), BackgroundColor3 = UI.Raised, BackgroundTransparency = back, Parent = e.table_ }, { UI.corner(5) })
+	local tall = e.compact and 35 or 41
+	local function row(line, cells, color, back)
+		local frame = make("Frame", { Position = UDim2.fromOffset(0, line * tall), Size = U(1, 0, 0, tall - 5), BackgroundColor3 = UI.Raised, BackgroundTransparency = back, Parent = e.table_ }, { UI.corner(5) })
 		for i, text in cells do
 			label({ Text = text, TextSize = 15, TextColor3 = color, Position = UDim2.fromOffset(columns[i][1] + 10, 0), Size = U(0, columns[i][2] - 6, 1, 0), TextTruncate = Enum.TextTruncate.AtEnd, Parent = frame })
 		end
@@ -226,7 +265,7 @@ function Garage.showResults(rows, reward, myKey)
 		if me then
 			headline = i == 1 and "YOU WON!" or r.finished and `YOU CAME {UI.place(i):upper()}` or "OUT OF TIME"
 		end
-		row(i * 41, {
+		row(i, {
 			tostring(i), r.name, r.finished and UI.time(r.time) or "-", (r.bestLap and UI.time(r.bestLap) or "-") .. (r.fastest and " *" or ""), tostring(r.steals),
 		}, me and UI.Accent or r.human and UI.Good or UI.Text, me and 0 or 0.5)
 	end
@@ -246,7 +285,7 @@ function Garage.showResults(rows, reward, myKey)
 		y += 8
 		line("Scrap earned", reward.total, UI.Gold, 20)
 	end
-	label({ Text = "Back to the garage in a moment", TextSize = 12, TextColor3 = UI.Muted, Position = U(0, 0, 1, -22), Size = U(1, 0, 0, 18), Parent = e.pay })
+	label({ Text = "Back to the garage in a moment", TextSize = 14, TextColor3 = UI.Muted, Position = U(0, 0, 1, -22), Size = U(1, 0, 0, 18), Parent = e.pay })
 end
 
 return Garage

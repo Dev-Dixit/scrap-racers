@@ -105,8 +105,9 @@ end
 local UI, Hud, Garage, Controls = g.require(g.client.Widgets), g.require(g.client.Hud), g.require(g.client.Garage), g.require(g.client.Controls)
 local function shoot(name, roots, w, h)
 	local list = {}
+	h -= 58 -- Roblox's top bar
 	for _, r in roots do
-		UI.fit(r[1], r[2], roblox.Vector2.new(w, h))
+		r[3].layout(UI.fit(r[1], r[2], roblox.Vector2.new(w, h)))
 		table.insert(list, gui(r[1]))
 	end
 	fs.writeFile(out .. "/ui_" .. name .. ".json", serde.encode("json", { w = w, h = h, scale = roots[1][2].Scale, roots = list }))
@@ -118,9 +119,10 @@ local gr, gs = Garage.mount(screen, function() end)
 local Profile = g.require(g.server.Rules.Profile)
 local p = Profile.new()
 p.scrap, p.paints.Teal, p.paint, p.races, p.wins, p.steals, p.bestLap, p.parts.V8, p.part = 164, true, "Teal", 7, 2, 23, 51.37, true, "V8"
-Garage.setProfile(p, true)
+Garage.setProfile(p)
 Garage.lobby({ phase = "Lobby", time = 18, players = { { name = "You", ready = true }, { name = "RivalKid", ready = false } } }, "You")
-shoot("garage", { { gr, gs } }, 1280, 720)
+shoot("garage", { { gr, gs, Garage } }, 1280, 720)
+shoot("garage_phone", { { gr, gs, Garage } }, 844, 390)
 local roster = {}
 for i = 1, 8 do
 	roster[i] = { id = i, name = Config.BotNames[i], human = i == 1 }
@@ -136,13 +138,16 @@ Hud.car({ nitro = 70, burning = false, drift = 1, mode = 0, charge = 0.6 }, Cata
 Hud.feed("Clank knocked off Grit's Turbine", UI.Muted)
 Hud.feed("You sawed off Boltz's Magnet", UI.Good)
 Hud.news("KNOCKED OFF A MAGNET!", UI.Good)
-shoot("hud", { { hr, hs } }, 1280, 720)
+shoot("hud", { { hr, hs, Hud } }, 1280, 720)
 Hud.show(true, roster, 1, true)
-shoot("phone", { { hr, hs }, { cr, cs } }, 844, 390)
+shoot("phone", { { hr, hs, Hud }, { cr, cs, Controls } }, 844, 390)
 local rows = {}
 for i = 1, 8 do
 	rows[i] = { name = Config.BotNames[i], human = i == 2, key = i == 2 and 9 or nil, finished = i < 8, time = 160 + i * 2.3, bestLap = 50 + i * 0.7, steals = i % 4, fastest = i == 1 }
 end
 Garage.showResults(rows, { total = 113, lines = { { label = "Finish", amount = 95 }, { label = "Parts knocked off", amount = 18 } } }, 9)
-shoot("results", { { gr, gs } }, 1280, 720)
+shoot("results", { { gr, gs, Garage } }, 1280, 720)
+Garage.layout(true)
+Garage.showResults(rows, { total = 113, lines = { { label = "Finish", amount = 95 } } }, 9)
+shoot("results_phone", { { gr, gs, Garage } }, 844, 390)
 print("screens done")
