@@ -114,6 +114,18 @@ for i, screen in SCREENS do
 		readable(screen, client, "garage")
 		Fake.press(client, "PARTS")
 		readable(screen, client, "parts")
+		local longest = {}
+		for place = 1, 10 do
+			longest[place] = { name = "WWWWWWWWWWWWWWWWWWWW", value = 100000 }
+		end
+		local laps = {}
+		for place = 1, 10 do
+			laps[place] = { name = "WWWWWWWWWWWWWWWWWWWW", value = 419.99 }
+		end
+		client.remotes.Event.OnClientEvent:Fire("Boards", { wins = longest, laps = laps })
+		Fake.press(client, "TOP")
+		check(screen, client, "leaderboards")
+		readable(screen, client, "leaderboards")
 	end)
 	for id = 1, 8 do
 		Fake.act(people[id], "Ready", true)
@@ -126,6 +138,34 @@ for i, screen in SCREENS do
 		check(screen, client, "race", flying)
 		readable(screen, client, "race")
 	end)
+	Fake.run(5)
+	H.test(screen.name .. ": tutorial", function()
+		H.ok(client.gui.Hud.Root:FindFirstChild("Lesson").Visible, "a lesson is on")
+		local drifting = client.gui.Hud.Root:FindFirstChild("Charge")
+		drifting.Visible = true
+		check(screen, client, "tutorial", function(item)
+			return item:IsA("TextLabel")
+		end)
+		readable(screen, client, "tutorial")
+	end)
+	local late = Fake.join(server, 9, "LateJoinerWithAName")
+	local lateClient = Fake.client(late, { touch = screen.touch, size = roblox.Vector2.new(screen.w, screen.h) })
+	server.match:toBot(8)
+	for _, car in server.match.cars do
+		car.was = nil
+	end
+	Fake.run(3)
+	H.test(screen.name .. ": arriving during a race", function()
+		H.ok(Fake.finds(lateClient, "JOIN IN"), "both buttons")
+		check(screen, lateClient, "late")
+		readable(screen, lateClient, "late")
+		Fake.press(lateClient, "WATCH")
+		Fake.run(1)
+		check(screen, lateClient, "watching", function(item)
+			return item:IsA("TextLabel")
+		end)
+		readable(screen, lateClient, "watching")
+	end)
 	server.match.phase = "Done"
 	Fake.run(1)
 	H.test(screen.name .. ": results", function()
@@ -134,6 +174,7 @@ for i, screen in SCREENS do
 	end)
 	server.dead = true
 	Fake.leave(people[1])
+	Fake.leave(late)
 end
 
 if H.finish() > 0 then

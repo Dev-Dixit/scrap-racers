@@ -5,7 +5,8 @@ local Config = require(ReplicatedStorage.Shared.Config)
 
 local Rewards = {}
 
--- result: { position, finished, steals, bestLapOfRace, firstRace }
+-- result: { position, finished, steals, bestLapOfRace, firstRace, share }
+-- share: how much of the race the player drove, 0..1; late joiners get that part of the finish money
 function Rewards.forRace(result)
 	local R = Config.Rewards
 	local lines = {}
@@ -17,7 +18,8 @@ function Rewards.forRace(result)
 		end
 	end
 	if result.finished then
-		add("Finish", R.Finish[math.clamp(result.position, 1, #R.Finish)])
+		local full, share = R.Finish[math.clamp(result.position, 1, #R.Finish)], result.share or 1
+		add(share < 1 and "Finish, joined late" or "Finish", math.max(R.DidNotFinish, math.floor(full * share)))
 	else
 		add("Took part", R.DidNotFinish)
 	end

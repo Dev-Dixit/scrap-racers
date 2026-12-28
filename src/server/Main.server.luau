@@ -12,6 +12,9 @@ local Layout = require(Shared.Layout)
 local Protocol = require(Shared.Protocol)
 local Builder = require(script.Parent.World.Builder)
 local Match = require(script.Parent.Match)
+local Analytics = require(script.Parent.Analytics)
+local Badges = require(script.Parent.Badges)
+local Boards = require(script.Parent.Boards)
 local InputQueue = require(script.Parent.Rules.InputQueue)
 local Profile = require(script.Parent.Rules.Profile)
 local Rewards = require(script.Parent.Rules.Rewards)
@@ -32,7 +35,10 @@ type Seat = {
 	hello: boolean,
 	ready: boolean,
 	racing: boolean,
+	watching: number?, -- the car a spectator looks at
+	since: number, -- when they joined the server
 	queue: any,
+	taking: boolean, -- about to take over a bot's car
 	allowAction: (number) -> boolean,
 	allowInput: (number) -> boolean,
 	focus: Part,
@@ -42,6 +48,7 @@ local worldReady = false
 local phase = "Lobby" -- Lobby, Race, Results
 local timer = Config.Match.LobbyTime
 local match: any = nil
+local roster: { any } = {} -- the cars of this race as players see them
 local winStreak = 0
 local closing = false
 local paid: { [number]: boolean } = {} -- who has been paid for this race, by user id
@@ -70,8 +77,14 @@ end
 local function isRacing(seat)
 	return seat.racing
 end
+local function seesRace(seat)
+	return seat.racing or seat.watching ~= nil
+end
+local function today()
+	return os.time() // 86400
+end
 
-local function sendLobby()
+local function sendLobby(filter: ((Seat) -> boolean)?)
 	local list = {}
 	local seated = each(everyone)
 	for _, seat in seated do
@@ -84,7 +97,13 @@ local function sendLobby()
 		loading = not worldReady,
 	}
 	for _, seat in seated do
-		send(seat.player, "Lobby", message)
+		-- can this player still get a car in the race that is running?
+		local id = seat.player.UserId
+		message.join = phase == "Race" and not seat.racing and not paid[id] and match:freeCar(id) ~= nil
+		message.watch = phase == "Race" and not seat.racing
+		if not filter or filter(seat) then
+			send(seat.player, "Lobby", message)
+		end
 	end
 end
 
@@ -116,6 +135,7 @@ local function sendProfile(seat: Seat)
 	end
 	updateStats(seat)
 	send(seat.player, "Profile", seat.profile)
+	send(seat.player, "Daily", Profile.daily(seat.profile, today()))
 	send(seat.player, "Saving", seat.unsaved and "off" or "ready")
 end
 
@@ -138,6 +158,14 @@ local function save(seat: Seat, release: boolean)
 	end
 end
 
+-- after anything that may have earned a badge or a place on a board
+local function honour(seat: Seat)
+	if not seat.unsaved then
+		Badges.check(seat.player, seat.profile)
+		task.spawn(Boards.post, seat.player.UserId, seat.profile)
+	end
+end
+
 -- Pays a racer. The first call per race counts, all others do nothing.
 local function pay(car: any, position: number, finished: boolean)
 	local player = car.human and Players:GetPlayerByUserId(car.key)
@@ -153,6 +181,7 @@ local function pay(car: any, position: number, finished: boolean)
 		steals = steals,
 		bestLapOfRace = bestLap ~= nil and bestLap == match:fastestLap(), -- as things stand at the flag
 		firstRace = seat.profile ~= nil and seat.profile.races == 0,
+		share = match:share(car),
 	}
 	local reward, lines = Rewards.forRace(result)
 	change(seat, function(profile)
@@ -160,12 +189,19 @@ local function pay(car: any, position: number, finished: boolean)
 			result.firstRace = true
 			reward = Rewards.forRace(result)
 		end
-		Profile.addRace(profile, reward, finished and position or 0, steals, bestLap)
+		if finished and profile.races == 0 then
+			Analytics.firstVisit(seat.player, 3)
+		end
+		-- only a race driven from start to flag can be a win
+		Profile.addRace(profile, reward, finished and result.share == 1 and position or 0, steals, bestLap)
+		Analytics.earned(seat.player, reward, profile.scrap, false, "Race")
 	end)
+	Analytics.event(seat.player, finished and "RaceFinish" or "RaceTimeout", position)
 	send(seat.player, "Reward", { total = reward, lines = lines, position = position })
 	if seat.profile then
 		sendProfile(seat)
 		task.spawn(save, seat, false)
+		honour(seat)
 	end
 end
 
@@ -178,6 +214,10 @@ local function startRace(starters: { Seat })
 		seat.racing, seat.ready = true, false
 		seat.queue = InputQueue.new()
 		local look = seat.profile or Profile.new()
+		Analytics.event(seat.player, "RaceStart", #starters)
+		if seat.profile and seat.profile.races == 0 then
+			Analytics.firstVisit(seat.player, 2)
+		end
 		table.insert(entrants, {
 			name = seat.player.DisplayName,
 			human = true,
@@ -215,7 +255,12 @@ local function startRace(starters: { Seat })
 			if event.type == "Bump" and event.force < 8 then
 				return -- light rubbing is not news
 			end
-			for _, seat in each(isRacing) do
+			if event.type == "Roster" then
+				local entry = roster[event.car]
+				entry.name, entry.human, entry.key = event.name, event.human, event.key
+				entry.paint, entry.trail = event.paint or entry.paint, event.trail or entry.trail
+			end
+			for _, seat in each(seesRace) do
 				send(seat.player, "Match", event)
 			end
 			if event.type == "Finish" then
@@ -223,7 +268,7 @@ local function startRace(starters: { Seat })
 			end
 		end,
 	})
-	local roster = {}
+	roster = {}
 	for i, entrant in entrants do
 		roster[i] = {
 			id = i, name = entrant.name, human = entrant.human == true, key = entrant.key,
@@ -256,7 +301,7 @@ local function finishRace()
 	if humans then
 		winStreak = humanWon and math.max(winStreak, 0) + 1 or math.min(winStreak, 0) - 1
 	end
-	for _, seat in each(isRacing) do
+	for _, seat in each(seesRace) do
 		send(seat.player, "Results", table_, Config.Match.ResultsTime)
 	end
 	match = nil
@@ -268,8 +313,8 @@ local function openLobby()
 	phase = "Lobby"
 	timer = Config.Match.LobbyTime
 	for _, seat in seats do
-		if seat.racing then
-			seat.racing, seat.ready = false, false
+		if seesRace(seat) then
+			seat.racing, seat.ready, seat.watching = false, false, nil
 			seat.focus.Position = GARAGE
 			send(seat.player, "Garage")
 		end
@@ -280,7 +325,7 @@ end
 local sinceSnapshot = 0
 local function sendSnapshot()
 	local base
-	for _, seat in each(isRacing) do
+	for _, seat in each(seesRace) do
 		if not base then
 			base = Protocol.encodeSnapshot(match.tick, 0, match.cars)
 		end
@@ -289,6 +334,11 @@ local function sendSnapshot()
 		Protocol.setAck(packet, seat.queue.ack)
 		Net.Snapshot:FireClient(seat.player, packet)
 	end
+end
+
+local function follow(seat: Seat, car: any)
+	local s = car.state
+	seat.focus.Position = Vector3.new(s.x + s.vx, s.y, s.z + s.vz)
 end
 
 local behind = 0
@@ -310,7 +360,12 @@ RunService.Heartbeat:Connect(function(dt)
 				local player = car.human and Players:GetPlayerByUserId(car.key)
 				local seat = player and seats[player]
 				if seat then
-					seat.focus.Position = Vector3.new(car.state.x + car.state.vx, car.state.y, car.state.z + car.state.vz)
+					follow(seat, car)
+				end
+			end
+			for _, seat in seats do
+				if seat.watching and not seat.racing then
+					follow(seat, match.cars[seat.watching])
 				end
 			end
 		end
@@ -328,6 +383,10 @@ task.spawn(function() -- garage clock, once a second
 			if timer <= 0 then
 				openLobby()
 			end
+		elseif phase == "Race" then
+			sendLobby(function(seat) -- whether a car is free changes as the race goes on
+				return not seat.racing
+			end)
 		elseif phase == "Lobby" and worldReady then
 			local seated = each(everyone)
 			local ready = each(function(seat)
@@ -360,6 +419,7 @@ function actions.Hello(seat: Seat)
 	end
 	seat.hello = true
 	sendProfile(seat)
+	send(seat.player, "Boards", Boards.latest)
 	sendLobby()
 end
 
@@ -382,9 +442,11 @@ function actions.Buy(seat: Seat, kind: string, id: string)
 	if stillLoading(seat) then
 		return
 	end
-	local bought, message = Profile.buy(seat.profile, kind, id)
+	local bought, message, price = Profile.buy(seat.profile, kind, id)
 	send(seat.player, "Shop", bought, message, bought)
 	if bought then
+		Analytics.spent(seat.player, price, seat.profile.scrap, kind .. ":" .. id)
+		Analytics.firstVisit(seat.player, 4)
 		sendProfile(seat)
 	end
 end
@@ -397,6 +459,82 @@ function actions.Equip(seat: Seat, kind: string, id: string)
 	send(seat.player, "Shop", fitted, message)
 	if fitted then
 		sendProfile(seat)
+	end
+end
+
+function actions.Daily(seat: Seat)
+	if stillLoading(seat) then
+		return
+	end
+	local amount = Profile.claimDaily(seat.profile, today())
+	if amount then
+		send(seat.player, "Shop", true, `Daily reward: +{amount} scrap. Day {seat.profile.dailyStreak} in a row!`, true)
+		Analytics.earned(seat.player, amount, seat.profile.scrap, true, "Daily")
+		sendProfile(seat)
+		task.spawn(save, seat, false)
+		honour(seat)
+	end
+end
+
+-- opens the running race for somebody who is not in it
+local function watch(seat: Seat, id: number)
+	local first = seat.watching == nil
+	seat.watching = id
+	follow(seat, match.cars[id])
+	if first then
+		seat.ready = false
+		local picture = match:picture()
+		picture.watch = id
+		send(seat.player, "Race", roster, picture)
+	end
+end
+
+function actions.Watch(seat: Seat, id: number)
+	if seat.hello and match and not seat.racing and match.cars[id] and not seat.taking then
+		watch(seat, id)
+	end
+end
+
+-- Late joiners take over a bot's car: first they see it drive for a moment, then the wheel is theirs.
+function actions.Drive(seat: Seat)
+	local id = seat.player.UserId
+	if not seat.hello or not match or seat.racing or seat.taking or paid[id] then
+		return
+	end
+	local this = match
+	local car = this:freeCar(id)
+	if not car then
+		return
+	end
+	car.reserved = true
+	seat.taking = true
+	watch(seat, car.id)
+	send(seat.player, "Match", { type = "Ready", car = car.id, delay = Config.Match.JoinDelay })
+	task.wait(Config.Match.JoinDelay)
+	seat.taking = false
+	car.reserved = nil
+	if match ~= this or this.phase == "Done" or seat.gone or car.racer.finishTime then
+		return
+	end
+	seat.racing, seat.watching = true, nil
+	seat.queue = InputQueue.new()
+	local look = seat.profile or Profile.new()
+	this:takeOver(car, {
+		name = seat.player.DisplayName, key = id, paint = look.paint, trail = look.trail,
+		getInput = function()
+			return seat.queue:pop()
+		end,
+	})
+	Analytics.event(seat.player, "RaceJoinedLate", this.raceTime)
+	sendLobby()
+end
+
+function actions.Leave(seat: Seat)
+	if seat.watching and not seat.racing and not seat.taking and phase == "Race" then
+		seat.watching = nil
+		seat.focus.Position = GARAGE
+		send(seat.player, "Garage")
+		sendLobby()
 	end
 end
 
@@ -448,6 +586,9 @@ local function join(player: Player)
 		hello = false,
 		ready = false,
 		racing = false,
+		watching = nil,
+		taking = false,
+		since = os.clock(),
 		queue = InputQueue.new(),
 		allowAction = Validate.limiter(N.ActionsPerSecond, N.ActionBurst),
 		allowInput = Validate.limiter(N.InputPacketsPerSecond, N.InputPacketBurst),
@@ -465,6 +606,13 @@ local function join(player: Player)
 	end
 	seat.unsaved = result == "unsaved"
 	seat.profile = seat.session.profile
+	if not seat.gone then
+		Analytics.event(player, "Joined", seat.profile.races)
+		if seat.profile.races == 0 then
+			Analytics.firstVisit(player, 1)
+		end
+		honour(seat)
+	end
 	for _, fn in seat.pending do
 		fn(seat.profile)
 	end
@@ -488,8 +636,14 @@ local function leave(player: Player)
 	seat.giveUp = os.clock() + Config.Saving.LockTime * 2
 	seat.focus:Destroy()
 	if match and seat.racing then
+		if not paid[player.UserId] then
+			Analytics.event(player, "RaceQuit", math.floor(match.raceTime))
+		end
 		match:toBot(player.UserId)
 	end
+	Analytics.event(player, "Left", math.floor(os.clock() - seat.since))
+	Badges.forget(player)
+	Boards.forget(player.UserId)
 	sendLobby()
 	save(seat, true)
 end
@@ -509,6 +663,18 @@ game:BindToClose(function()
 	local start = os.clock()
 	while Store.busy() > 0 and os.clock() - start < Config.Saving.CloseWait do
 		task.wait(0.1)
+	end
+end)
+
+task.spawn(function()
+	task.wait(5) -- let the first players' numbers in
+	while not closing do
+		if Boards.refresh() then
+			for _, seat in each(everyone) do
+				send(seat.player, "Boards", Boards.latest)
+			end
+		end
+		task.wait(Config.Boards.RefreshEvery)
 	end
 end)
 

@@ -22,6 +22,8 @@ function Profile.new()
 		wins = 0,
 		steals = 0,
 		bestLap = 0,
+		dailyDay = 0, -- the last day the daily reward was taken, counted from 1970
+		dailyStreak = 0,
 	}
 end
 
@@ -50,6 +52,7 @@ function Profile.clean(raw)
 	p.scrap = math.floor(count("scrap", p.scrap))
 	p.races, p.wins, p.steals = count("races", 0), count("wins", 0), count("steals", 0)
 	p.bestLap = count("bestLap", 0)
+	p.dailyDay, p.dailyStreak = math.floor(count("dailyDay", 0)), math.floor(count("dailyStreak", 0))
 	for id in type(raw.paints) == "table" and raw.paints or {} do
 		if find(Config.Shop.Paint, id) then
 			p.paints[id] = true
@@ -105,7 +108,7 @@ function Profile.buy(profile, kind, id)
 	profile.scrap -= price
 	owned[id] = true
 	Profile.equip(profile, kind, id)
-	return true, "Bought"
+	return true, "Bought", price
 end
 
 function Profile.equip(profile, kind, id)
@@ -125,6 +128,24 @@ function Profile.equip(profile, kind, id)
 		profile.part = id
 	end
 	return true, "Fitted"
+end
+
+-- What the daily reward would be on this day.
+function Profile.daily(profile, day)
+	local streak = day == profile.dailyDay + 1 and profile.dailyStreak + 1 or 1
+	local list = Config.Daily.Rewards
+	return { ready = day > profile.dailyDay, streak = streak, amount = list[math.min(streak, #list)] }
+end
+
+-- Returns the scrap paid, or nil if this day's reward is gone.
+function Profile.claimDaily(profile, day)
+	local offer = Profile.daily(profile, day)
+	if not offer.ready then
+		return nil
+	end
+	profile.dailyDay, profile.dailyStreak = day, offer.streak
+	profile.scrap = math.min(MAX_SCRAP, profile.scrap + offer.amount)
+	return offer.amount
 end
 
 function Profile.addRace(profile, reward, position, steals, bestLap)

@@ -114,7 +114,7 @@ local function shoot(name, roots, w, h)
 	fs.writeFile(out .. "/ui_" .. name .. ".json", serde.encode("json", { w = w, h = h, scale = roots[1][2].Scale, roots = list }))
 end
 local screen = env.Instance.new("Folder")
-local hr, hs = Hud.mount(screen)
+local hr, hs = Hud.mount(screen, {})
 local cr, cs = Controls.mount(screen)
 local gr, gs = Garage.mount(screen, function() end)
 local Profile = g.require(g.server.Rules.Profile)
@@ -143,7 +143,23 @@ Hud.news("KNOCKED OFF A MAGNET!", UI.Good)
 shoot("hud", { { hr, hs, Hud } }, 1280, 720)
 Hud.show(true, roster, 1)
 Hud.device("touch")
+Hud.hint(false)
+Hud.lesson("2 OF 3   Hold NITRO on a straight. Drifting fills the tank.")
 shoot("phone", { { hr, hs, Hud }, { cr, cs, Controls } }, 844, 390)
+Garage.device("gamepad")
+local wins, laps = {}, {}
+for i = 1, 10 do
+	wins[i], laps[i] = { name = Config.BotNames[i], value = 80 - i * 7 }, { name = Config.BotNames[i + 3], value = 47 + i * 0.63 }
+end
+Garage.boards({ wins = wins, laps = laps })
+Garage.daily({ ready = true, amount = 35, streak = 4 })
+Garage.lobby({ phase = "Race", join = true, watch = true, players = { { id = 9, name = "You" }, { id = 8, name = "RivalKid", racing = true } } }, 9)
+Garage.top()
+shoot("late", { { gr, gs, Garage } }, 1280, 720)
+shoot("late_phone", { { gr, gs, Garage } }, 844, 390)
+Hud.lesson(nil)
+Hud.watching("Rusty Nell")
+shoot("watching", { { hr, hs, Hud } }, 1280, 720)
 local rows = {}
 for i = 1, 8 do
 	rows[i] = { name = Config.BotNames[i], human = i == 2, key = i == 2 and 9 or nil, finished = i < 8, time = 160 + i * 2.3, bestLap = 50 + i * 0.7, steals = i % 4, fastest = i == 1 }

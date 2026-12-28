@@ -7,6 +7,10 @@ local ACTIONS = {
 	Ready = { "boolean" },
 	Buy = { "string", "string" },
 	Equip = { "string", "string" },
+	Daily = {},
+	Watch = { "number" }, -- a car id
+	Drive = {},
+	Leave = {},
 }
 Validate.MaxText = 24
 
@@ -24,6 +28,9 @@ function Validate.action(...)
 	local args = { select(2, ...) }
 	for i, kind in shape do
 		if type(args[i]) ~= kind then
+			return nil
+		end
+		if kind == "number" and not (args[i] >= 1 and args[i] <= 255 and args[i] % 1 == 0) then
 			return nil
 		end
 		if kind == "string" and (#args[i] > Validate.MaxText or #args[i] == 0) then

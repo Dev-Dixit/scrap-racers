@@ -14,6 +14,7 @@ local Controls = require(script.Parent.Controls)
 local Hud = require(script.Parent.Hud)
 local Pickups = require(script.Parent.Pickups)
 local Scenery = require(script.Parent.Scenery)
+local Tutorial = require(script.Parent.Tutorial)
 local UI = require(script.Parent.Widgets)
 
 local V, CF, A = Vector3.new, CFrame.new, CFrame.Angles
@@ -23,10 +24,12 @@ local STEP = CarSim.DT
 local Race = {}
 Race.__index = Race
 
-function Race.new(parent, roster, myKey, sendInput)
+-- picture: only when the race is already running, see Match:picture. picture.watch is the car to look at.
+-- teach: show the tutorial once the player drives
+function Race.new(parent, roster, myKey, sendInput, picture, teach)
 	local self = setmetatable({
 		roster = roster, models = {}, looks = {}, sendInput = sendInput, behind = 0, camYaw = nil, shake = 0, fov = CAM.Fov,
-		count = nil, lap = 1, best = nil, steals = 0, finished = false, finishTime = nil, wrongWay = 0,
+		count = nil, finished = false, wrongWay = 0, myKey = myKey, info = {}, tutorial = teach and Tutorial.new() or nil,
 	}, Race)
 	self.folder = Instance.new("Folder")
 	self.folder.Name = "Race"
@@ -36,20 +39,72 @@ function Race.new(parent, roster, myKey, sendInput)
 		end
 	end
 	for _, car in roster do
-		local model = CarModel.new(self.folder, car)
-		model:addEffects(car)
-		model:setLoadout(0)
-		if car.id ~= self.me then
-			model:nameTag(car.name, car.human and UI.Good or UI.Text)
-		end
-		self.models[car.id] = model
+		self.info[car.id] = picture and picture.cars[car.id] or { lap = 1, steals = 0 }
+		self:build(car)
 	end
+	self.view = self.me or picture.watch -- the car on the screen
 	self.folder.Parent = parent
 	self.predict = Predict.new(self.me)
 	Pickups.start(self.folder)
-	Hud.show(true, roster, self.me)
-	Controls.show(true)
+	if picture then
+		for _, id in picture.gone do
+			Pickups.taken(id)
+		end
+		for _, drop in picture.drops do
+			Pickups.drop(drop)
+		end
+	end
+	Hud.show(true, roster, self.view)
+	self:watch(self.view)
+	Controls.show(self.me ~= nil)
 	return self
+end
+
+function Race:build(car)
+	if self.models[car.id] then
+		self.models[car.id]:destroy()
+	end
+	local model = CarModel.new(self.folder, car)
+	model:addEffects(car)
+	model:setLoadout(0)
+	if car.id ~= self.me then
+		model:nameTag(car.name, car.human and UI.Good or UI.Text)
+	end
+	self.models[car.id] = model
+end
+
+-- shows another car; its driver is named while the player is only watching
+function Race:watch(id)
+	self.view, self.camYaw, self.camY, self.lastMode, self.flying = id, nil, nil, nil, 0
+	Hud.watching(not self.me and self.roster[id].name or nil)
+end
+
+-- the next car (1) or the previous one (-1)
+function Race:nextCar(by)
+	if not self.me and not self.taking then
+		self:watch((self.view - 1 + by) % #self.roster + 1)
+		return self.view
+	end
+	return nil
+end
+
+-- somebody new drives a car: a late joiner, or a bot in place of a leaver
+function Race:newDriver(e)
+	local car, info = self.roster[e.car], self.info[e.car]
+	car.name, car.human, car.key = e.name, e.human, e.key
+	car.paint, car.trail = e.paint or car.paint, e.trail or car.trail
+	if e.human then
+		info.steals, info.best = e.steals, e.best
+	end
+	if e.human and e.key == self.myKey then
+		self.me, self.predict.myId, self.taking = e.car, e.car, false
+		self:watch(e.car)
+		Controls.show(true)
+		Hud.shout("DRIVE!", UI.Good, 0.6)
+		Audio.play("CountdownGo")
+	end
+	self:build(car)
+	Hud.mark(car, e.car == self.view)
 end
 
 function Race:name(id)
@@ -64,7 +119,7 @@ function Race:snapshot(packet)
 end
 
 function Race:near(id, range)
-	local a, b = self.predict.byId[id], self.predict.byId[self.me]
+	local a, b = self.predict.byId[id], self.predict.byId[self.view]
 	return a and b and (a.state.x - b.state.x) ^ 2 + (a.state.z - b.state.z) ^ 2 < range * range
 end
 
@@ -75,7 +130,7 @@ function Race:event(e)
 		Hud.shout("GO!", UI.Good, 0.5)
 		Audio.play("CountdownGo")
 	elseif e.type == "Bump" then
-		if e.a == me or e.b == me then
+		if e.a == self.view or e.b == self.view then
 			local force = math.clamp(e.force / 70, 0, 1)
 			if force > 0.18 then
 				self.shake = math.max(self.shake, force)
@@ -89,8 +144,13 @@ function Race:event(e)
 			Pickups.fling(e.part, V(s.x, s.y + 4, s.z), V(s.vx, 0, s.vz))
 			self.models[e.victim].fx.burst:Emit(26)
 		end
-		if e.attacker == me then
-			self.steals += 1
+		if e.attacker and not self.info[e.attacker].finishTime then
+			self.info[e.attacker].steals += 1
+		end
+		if e.attacker == me and me then
+			if self.tutorial then
+				self.tutorial:knock()
+			end
 			Hud.news(`KNOCKED OFF A {part:upper()}!`, UI.Good)
 		elseif e.victim == me then
 			self.shake = 1
@@ -126,17 +186,32 @@ function Race:event(e)
 		Pickups.taken(e.id)
 	elseif e.type == "PickupBack" then
 		Pickups.back(e.id)
-	elseif e.type == "Lap" and e.car == me then
-		self.lap = e.lap
-		local record = not self.best or e.time < self.best
-		self.best = record and e.time or self.best
+	elseif e.type == "Ready" then
+		self.taking = true
+		self:watch(e.car)
+		Hud.watching(nil)
+		Hud.news(`GET READY: {self.roster[e.car].name}'s car is yours in {e.delay}`, UI.Gold)
+	elseif e.type == "Roster" then
+		self:newDriver(e)
+	elseif e.type == "Lap" then
+		local info = self.info[e.car]
+		info.lap = e.lap
+		local record = not e.mixed and (not info.best or e.time < info.best)
+		info.best = record and e.time or info.best
+		if e.car ~= me then
+			return
+		end
 		Audio.play("LapDing")
 		Hud.shout(e.lap == Config.Match.Laps and "FINAL LAP" or `LAP {e.lap}`, UI.Gold)
 		Hud.news(UI.time(e.time) .. (record and e.lap > 2 and "  BEST LAP" or ""), UI.Text)
 	elseif e.type == "Finish" then
+		self.info[e.car].finishTime, self.info[e.car].place = e.time, e.position
 		Hud.feed(`{self:name(e.car)} finished {UI.place(e.position)}`, e.car == me and UI.Gold or UI.Text)
 		if e.car == me then
-			self.finished, self.finishTime, self.finishPlace = true, e.time, e.position
+			self.finished = true
+			if self.tutorial then
+				self.tutorial:stop()
+			end
 			self.predict.autopilot = true
 			Controls.show(false)
 			Audio.play("FinishFanfare")
@@ -186,6 +261,10 @@ function Race:update(dt, camera)
 	self.behind = math.min(self.behind + dt, STEP * 8)
 	while self.behind >= STEP do
 		self.behind -= STEP
+		if not self.me then
+			predict:coast()
+			continue
+		end
 		local seq, inputs = predict:advance(self.finished and Predict.Idle or input)
 		if seq then
 			self.sendInput(Protocol.encodeInputs(seq, inputs))
@@ -194,7 +273,7 @@ function Race:update(dt, camera)
 		end
 	end
 	predict:settle(dt)
-	local mine = predict.byId[self.me]
+	local mine, info = predict.byId[self.view], self.info[self.view]
 	if not mine then
 		return
 	end
@@ -209,7 +288,11 @@ function Race:update(dt, camera)
 		Audio.play("CountdownBeep")
 	end
 	self.count = count
-	Hud.hint(raceTime < 3)
+	local teaching = self.tutorial and not self.tutorial.over and self.me
+	Hud.hint(raceTime < 3 and self.me ~= nil and not teaching)
+	if teaching and raceTime > 1 then
+		self.tutorial:update(mine.state, dt)
+	end
 
 	-- cars
 	local frame, yaw = CF(), 0
@@ -217,7 +300,7 @@ function Race:update(dt, camera)
 	for _, car in predict.cars do
 		local s, model = car.state, self.models[car.id]
 		local f, y = self:frame(car, alpha, dt)
-		if car.id == self.me then
+		if car.id == self.view then
 			frame, yaw = f, y
 		elseif s.dist > mine.state.dist then
 			ahead += 1
@@ -261,11 +344,11 @@ function Race:update(dt, camera)
 	self.camYaw += ((goal - self.camYaw + math.pi) % (2 * math.pi) - math.pi) * (1 - math.exp(-CAM.Follow * dt))
 	local at = frame.Position
 	self.camY = (self.camY or at.Y) + (at.Y - (self.camY or at.Y)) * (1 - math.exp(-9 * dt))
-	local spin = self.finished and math.min((raceTime - self.finishTime) * 0.35, 2.4) or 0
+	local spin = info.finishTime and math.clamp((raceTime - info.finishTime) * 0.35, 0, 2.4) or 0
 	local back = A(0, self.camYaw + spin, 0)
 	local base = V(at.X, self.camY, at.Z)
 	local eye = base + back * V(0, CAM.Height, CAM.Distance)
-	local look = base + back * V(0, CAM.LookHeight, -CAM.LookAhead * (self.finished and 0 or 1))
+	local look = base + back * V(0, CAM.LookHeight, -CAM.LookAhead * (info.finishTime and 0 or 1))
 	self.shake *= math.exp(-5 * dt)
 	local shake = self.shake * CAM.Shake + (s.burning and 0.05 or 0)
 	local wobble = V(math.noise(time * 23, 1), math.noise(time * 23, 2), 0) * shake * 2.4
@@ -307,7 +390,7 @@ function Race:update(dt, camera)
 	local tx, tz = here.tx, here.tz
 	local facing = -math.sin(yaw) * tx - math.cos(yaw) * tz
 	self.wrongWay = (facing < -0.5 and s.mode == 0 and speed > 10 and not s.short) and self.wrongWay + dt or 0
-	if self.wrongWay > 1 then
+	if self.wrongWay > 1 and self.me then
 		self.wrongWay = 0
 		Hud.news("WRONG WAY", UI.Bad)
 	end
@@ -315,8 +398,8 @@ function Race:update(dt, camera)
 	Hud.car(s, PartCatalog.stats(mine.loadout), CarSim.speed(s))
 	Hud.loadout(mine.loadout)
 	Hud.race({
-		place = self.finishPlace or ahead, lap = self.lap, best = self.best, steals = self.steals,
-		time = self.finishTime or math.max(0, raceTime),
+		place = info.place or ahead, lap = info.lap, best = info.best, steals = info.steals,
+		time = info.finishTime or math.max(0, raceTime),
 	})
 end
 

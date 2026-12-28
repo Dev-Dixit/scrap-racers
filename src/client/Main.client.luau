@@ -5,6 +5,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterGui = game:GetService("StarterGui")
+local UserInputService = game:GetService("UserInputService")
 local TextChatService = game:GetService("TextChatService")
 local Workspace = game:GetService("Workspace")
 
@@ -30,6 +31,7 @@ local race: any = nil
 local held = false -- the race is over but its last picture stays behind the results
 local profile: any = nil
 local reward: any = nil
+local taught = false -- the tutorial was shown or skipped in this visit
 local display: any = nil
 local displayKey = ""
 local clock = 0
@@ -45,7 +47,21 @@ local function mount(module, ...)
 	local root, scale = module.mount(playerGui, ...)
 	table.insert(screens, { root, scale, module.layout })
 end
-mount(Hud)
+local function watchNext(by)
+	local id = race and race:nextCar(by)
+	if id then
+		Net.Action:FireServer("Watch", id)
+	end
+end
+local function stopWatching()
+	Net.Action:FireServer("Leave")
+end
+local function skipLessons()
+	if race and race.tutorial then
+		race.tutorial:stop()
+	end
+end
+mount(Hud, { watch = watchNext, leave = stopWatching, skip = skipLessons })
 mount(Controls)
 mount(Garage, function(...)
 	Net.Action:FireServer(...)
@@ -60,6 +76,24 @@ end
 fit()
 screens[1][1].Parent:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
 Scenery.build(Workspace)
+-- keys for the buttons in the race; the rest of the driving keys are in Controls
+UserInputService.InputBegan:Connect(function(item, handled)
+	if handled or not race or held then
+		return
+	end
+	local key, K = item.KeyCode, Enum.KeyCode
+	if Hud.isWatching() then
+		if key == K.Left or key == K.A or key == K.ButtonL1 then
+			watchNext(-1)
+		elseif key == K.Right or key == K.D or key == K.ButtonR1 then
+			watchNext(1)
+		elseif key == K.G or key == K.ButtonB then
+			stopWatching()
+		end
+	elseif key == K.T or key == K.DPadUp then
+		skipLessons()
+	end
+end)
 Controls.onDevice(function(device)
 	Hud.device(device)
 	Garage.device(device)
@@ -152,7 +186,7 @@ function on.Shop(good, text, bought)
 		Audio.play("BuyItem")
 	end
 end
-function on.Race(roster)
+function on.Race(roster, picture)
 	endRace()
 	reward = nil
 	if display then
@@ -164,7 +198,8 @@ function on.Race(roster)
 	scene(false)
 	race = Race.new(Workspace, roster, player.UserId, function(packet)
 		Net.Input:FireServer(packet)
-	end)
+	end, picture, profile ~= nil and profile.races == 0 and not taught)
+	taught = true
 end
 function on.Match(event)
 	if race then
@@ -176,6 +211,12 @@ function on.Reward(info)
 	if race and not held then
 		Hud.feed(`+{info.total} scrap`, UI.Gold)
 	end
+end
+function on.Daily(offer)
+	Garage.daily(offer)
+end
+function on.Boards(boards)
+	Garage.boards(boards)
 end
 function on.Results(rows)
 	held = true

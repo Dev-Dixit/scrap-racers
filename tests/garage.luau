@@ -102,6 +102,7 @@ H.test("gamepad: selection, pages, buying and starting without a mouse", functio
 		at, steps = at.NextSelectionRight, steps + 1
 	end
 	H.eq(at, go, "and the shop leads to the race button")
+	H.ok(go.NextSelectionUp and go.NextSelectionUp.Name == "Daily", "up to the daily reward")
 	H.ok(Fake.selectable(client, go) == nil, "every visible button can be selected")
 	Fake.padPress(client, "ButtonX")
 	run(0.3)

@@ -20,9 +20,11 @@ local tab = "Paint"
 local ready = false
 local tiles = {}
 local order = {} -- the tiles' buttons, as shown
+local boards = { wins = {}, laps = {} }
+local running = {} -- what may be done while a race is on: { join, watch }
 local pad = false -- a gamepad is in use
 
-local TABS = { { "Paint", "PAINT" }, { "Trail", "TRAILS" }, { "Part", "PARTS" } }
+local TABS = { { "Paint", "PAINT" }, { "Trail", "TRAILS" }, { "Part", "PARTS" }, { "Top", "TOP" } }
 local FIELD = { Paint = { "paints", "paint" }, Trail = { "trails", "trail" }, Part = { "parts", "part" } }
 
 local function itemsFor(kind)
@@ -38,13 +40,17 @@ local function itemsFor(kind)
 end
 
 local function refreshTiles()
+	if tab == "Top" then
+		tiles = {}
+	end
 	if not profile then
 		for _, tile in tiles do
 			tile.state.Text = "..."
 		end
 		return
 	end
-	local owned, worn = profile[FIELD[tab][1]], profile[FIELD[tab][2]]
+	local field = FIELD[tab] or FIELD.Paint
+	local owned, worn = profile[field[1]], profile[field[2]]
 	for id, tile in tiles do
 		local has = owned[id] or tab == "Part" and id == "None"
 		local on = worn == id or tab == "Part" and id == "None" and worn == ""
@@ -59,6 +65,7 @@ end
 
 local function refreshHint()
 	e.hint.Text = pad and "LB / RB pages     A choose     X race"
+		or tab == "Top" and "All-time best of every server."
 		or tab == "Part" and "Start every race with one part already bolted on."
 		or "Looks only. Rivals will still ram you."
 end
@@ -92,6 +99,25 @@ local function link(columns)
 	e.go.NextSelectionLeft = order[1] or first
 end
 
+-- the leaderboards take the place of the tiles
+local function showBoards()
+	e.top:ClearAllChildren()
+	for i, column in { { "MOST WINS", boards.wins, tostring }, { "FASTEST LAP", boards.laps, UI.time } } do
+		local x = (i - 1) * 196
+		label({ Text = column[1], Font = UI.Big, TextSize = 24, TextColor3 = UI.Gold, Position = UDim2.fromOffset(x, 0), Size = UDim2.fromOffset(186, 26), Parent = e.top })
+		if #column[2] == 0 then
+			label({ Text = "Nobody yet", TextSize = 14, TextColor3 = UI.Muted, Position = UDim2.fromOffset(x, 30), Size = UDim2.fromOffset(186, 20), Parent = e.top })
+		end
+		for place, entry in column[2] do
+			local y = 6 + place * 24
+			local color = place == 1 and UI.Accent or UI.Text
+			label({ Text = place .. ". " .. entry.name, TextSize = 14, TextColor3 = color, TextTruncate = Enum.TextTruncate.AtEnd, Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(122, 20), Parent = e.top })
+			label({ Text = column[3](entry.value), TextSize = 14, TextColor3 = color, TextXAlignment = Enum.TextXAlignment.Right, Position = UDim2.fromOffset(x + 118, y), Size = UDim2.fromOffset(68, 20), Parent = e.top })
+		end
+	end
+	e.top.CanvasSize = UDim2.fromOffset(0, 10 + 24 * (1 + math.max(#boards.wins, #boards.laps)))
+end
+
 local function openTab(kind)
 	tab = kind
 	for name, button in e.tabs do
@@ -109,7 +135,11 @@ local function openTab(kind)
 	e.grid.CanvasPosition = Vector2.zero
 	refreshHint()
 	table.clear(order)
-	for i, item in itemsFor(kind) do
+	e.grid.Visible, e.top.Visible = kind ~= "Top", kind == "Top"
+	if kind == "Top" then
+		showBoards()
+	end
+	for i, item in kind ~= "Top" and itemsFor(kind) or {} do
 		local tile = { price = item.Price }
 		local button = UI.button({ LayoutOrder = i, BackgroundColor3 = UI.Raised, Parent = e.grid }, function()
 			Audio.play("Click")
@@ -135,7 +165,7 @@ local function openTab(kind)
 	refreshTiles()
 	link(kind == "Part" and 2 or 3)
 	if pad and e.gui.Enabled then
-		GuiService.SelectedObject = order[1]
+		GuiService.SelectedObject = order[1] or e.tabs[kind]
 	end
 end
 
@@ -144,6 +174,14 @@ local function race()
 		return
 	end
 	Audio.play("Click")
+	if running.watch then
+		if running.join then
+			act("Drive")
+		else
+			act("Watch", 1)
+		end
+		return
+	end
 	act("Ready", not ready)
 end
 
@@ -184,7 +222,7 @@ function Garage.mount(parent, send)
 	e.shop = UI.plate({ Position = U(0, 24, 0, 84), Size = U(0, 416, 1, -108), Parent = root })
 	e.tabs = {}
 	for i, t in TABS do
-		e.tabs[t[1]] = UI.button({ Text = t[2], Font = UI.Big, TextSize = 24, Position = UDim2.fromOffset(12 + (i - 1) * 132, 12), Size = UDim2.fromOffset(126, 40), Parent = e.shop }, function()
+		e.tabs[t[1]] = UI.button({ Text = t[2], Font = UI.Big, TextSize = 24, Position = UDim2.fromOffset(12 + (i - 1) * 99, 12), Size = UDim2.fromOffset(94, 40), Parent = e.shop }, function()
 			Audio.play("Click")
 			openTab(t[1])
 		end)
@@ -195,6 +233,9 @@ function Garage.mount(parent, send)
 		CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, Parent = e.shop,
 	}, {
 		make("UIPadding", { PaddingTop = UDim.new(0, 3), PaddingLeft = UDim.new(0, 3) }),
+	})
+	e.top = make("ScrollingFrame", {
+		BackgroundTransparency = 1, Position = U(0, 14, 0, 86), Size = U(1, -20, 1, -122), ScrollBarThickness = 5, ScrollBarImageColor3 = UI.Edge, CanvasSize = UDim2.new(), Visible = false, Parent = e.shop,
 	})
 	e.cells = make("UIGridLayout", { CellPadding = UDim2.fromOffset(8, 8), SortOrder = Enum.SortOrder.LayoutOrder, Parent = e.grid })
 	e.message = label({ TextSize = 14, TextColor3 = UI.Gold, Position = U(0, 14, 1, -30), Size = U(1, -28, 0, 20), Text = "", Parent = e.shop })
@@ -211,6 +252,17 @@ function Garage.mount(parent, send)
 		Text = "RACE!", BackgroundColor3 = UI.Accent, TextColor3 = UI.Plate, Parent = root,
 	}, race)
 	UI.stroke(UI.Gold, 3).Parent = e.go
+	-- beside the big button while a race is running
+	e.see = UI.button({ Name = "Watch", AnchorPoint = V2(1, 1), Font = UI.Big, TextSize = 28, Text = "WATCH", Visible = false, Parent = root }, function()
+		Audio.play("Click")
+		act("Watch", 1)
+	end)
+	UI.stroke(UI.Edge, 2).Parent = e.see
+	e.daily = UI.button({ Name = "Daily", AnchorPoint = V2(1, 0), Font = UI.Big, TextSize = 22, BackgroundColor3 = UI.Good, TextColor3 = UI.Plate, Visible = false, Parent = root }, function()
+		e.daily.Visible, e.offer = false, nil
+		focus()
+		act("Daily")
+	end)
 
 	-- results
 	e.results = UI.plate({ AnchorPoint = V2(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(Garage.ResultsWidth, 476), Visible = false, Parent = root })
@@ -231,8 +283,21 @@ function Garage.layout(compact)
 	e.shop.Position = compact and U(0, 12, 0, 8) or U(0, 24, 0, 84)
 	e.shop.Size = U(0, 416, 1, compact and -16 or -108)
 	e.list.Position = compact and U(1, -12, 1, -90) or U(1, -326, 1, -24)
-	e.go.Position = U(1, compact and -12 or -24, 1, compact and -8 or -24)
-	e.go.Size = UDim2.fromOffset(290, compact and 74 or 82)
+	local right, low, tall = compact and -12 or -24, compact and -8 or -24, compact and 74 or 82
+	local both = running.watch and running.join and not e.results.Visible
+	e.see.Visible = both == true
+	e.see.Position, e.see.Size = U(1, right, 1, low), UDim2.fromOffset(104, tall)
+	e.go.Position = U(1, both and right - 112 or right, 1, low)
+	e.go.Size = UDim2.fromOffset(both and 178 or 290, tall)
+	e.go.TextSize = both and 36 or 52
+	e.go.NextSelectionRight = both and e.see or nil
+	e.see.NextSelectionLeft = e.go
+	e.go.NextSelectionUp = e.offer and e.daily or nil
+	e.daily.NextSelectionDown = e.go
+	e.daily.NextSelectionLeft = e.tabs.Top
+	e.daily.Position = U(1, right, 0, compact and 68 or 94)
+	e.daily.Size = UDim2.fromOffset(230, 40)
+	e.daily.Visible = e.offer ~= nil and not e.results.Visible
 	e.record.Visible = not compact and not e.results.Visible
 	-- on large screens the results leave room for chat on the left
 	e.results.AnchorPoint = compact and V2(0.5, 0.5) or V2(1, 0.5)
@@ -270,6 +335,25 @@ function Garage.message(good, text)
 	e.message.TextColor3 = good and UI.Good or UI.Bad
 end
 
+-- offer: { ready, amount, streak }
+function Garage.daily(offer)
+	e.offer = offer.ready and offer or nil
+	e.daily.Text = `DAILY +{offer.amount}  (day {offer.streak})`
+	Garage.layout(e.compact)
+end
+
+-- opens the leaderboards page
+function Garage.top()
+	openTab("Top")
+end
+
+function Garage.boards(new)
+	boards = new
+	if tab == "Top" then
+		showBoards()
+	end
+end
+
 function Garage.lobby(info, myId)
 	for _, child in e.list:GetChildren() do
 		if child.Name == "Row" then
@@ -291,18 +375,20 @@ function Garage.lobby(info, myId)
 	end
 	e.list.Size = UDim2.fromOffset(290, 52 + math.ceil(#info.players / 2) * 21)
 	local waiting = info.phase ~= "Lobby"
-	e.locked = info.loading or waiting or mine == 0
+	running = { watch = info.watch, join = info.join }
+	e.locked = info.loading or waiting and not info.watch or mine == 0
 	if info.loading then
 		e.status.Text = "Bolting the canyon together..."
 	elseif waiting then
-		e.status.Text = "A race is running. You are in the next one."
+		e.status.Text = info.join and "A race is running. Take over a bot's car, or watch." or "A race is running. You are in the next one."
 	elseif info.time then
 		e.status.Text = `Race starts in {info.time} s, or as soon as everyone is ready.`
 	else
 		e.status.Text = "Seven bots are warming up. Start whenever you like."
 	end
-	e.go.Text = info.loading and "LOADING" or waiting and "WAIT..." or ready and "READY!" or "RACE!"
+	e.go.Text = info.loading and "LOADING" or info.join and "JOIN IN" or info.watch and "WATCH" or waiting and "WAIT..." or ready and "READY!" or "RACE!"
 	e.go.BackgroundColor3 = e.locked and UI.Raised or ready and UI.Good or UI.Accent
+	Garage.layout(e.compact)
 end
 
 function Garage.show(on)
@@ -355,7 +441,9 @@ function Garage.showResults(rows, reward, myKey)
 		label({ Text = "+" .. amount, TextSize = size, Position = UDim2.fromOffset(0, y), Size = U(1, 0, 0, 24), TextXAlignment = Enum.TextXAlignment.Right, TextColor3 = color, Parent = e.pay })
 		y += size + 14
 	end
-	if reward then
+	if not reward then
+		label({ Text = "Race to earn scrap!", TextSize = 15, TextColor3 = UI.Muted, Position = U(0, 0, 0, y), Size = U(1, 0, 0, 20), Parent = e.pay })
+	else
 		for _, item in reward.lines do
 			line(item.label, item.amount, UI.Text, 15)
 		end

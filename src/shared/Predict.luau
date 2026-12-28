@@ -64,6 +64,13 @@ function Predict:advance(input)
 	return self.seq, send
 end
 
+-- One fixed step for somebody who only watches: nothing to send, nothing to replay.
+function Predict:coast()
+	if #self.cars > 0 and self.tick - self.lastTick < MAX_PENDING then
+		self:_step(IDLE)
+	end
+end
+
 function Predict:apply(snapshot)
 	if snapshot.tick <= self.lastTick then
 		return false -- late or repeated packet

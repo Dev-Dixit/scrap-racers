@@ -6,7 +6,7 @@ local H = require("./harness")
 local baseEnv = require("./robloxEnv")
 local Instance = roblox.Instance
 
-local Fake = { now = 0, latency = 0.05, loss = 0.03, warnings = {}, biggest = 0 }
+local Fake = { now = 0, latency = 0.05, loss = 0.03, warnings = {}, biggest = 0, names = {} }
 local EPOCH = 1700000000
 
 ---------------------------------------------------------------- simulated time and signals
@@ -152,7 +152,7 @@ end)
 method("Instance", "WaitForChild", function(i, name)
 	return i:FindFirstChild(name)
 end)
-for _, name in { "LocalPlayer", "PlayerAdded", "PlayerRemoving", "GetPlayers", "GetPlayerByUserId" } do
+for _, name in { "LocalPlayer", "PlayerAdded", "PlayerRemoving", "GetPlayers", "GetPlayerByUserId", "GetNameFromUserIdAsync" } do
 	property("Folder", name, nil)
 end
 baseEnv.Random.Shuffle = function(self, list)
@@ -328,6 +328,9 @@ function Fake.server(options)
 		end
 		return nil
 	end
+	folder.GetNameFromUserIdAsync = function(_, id)
+		return Fake.names[id] or error("no such user")
+	end
 	server.folder = folder
 	local function remote(name, unreliable)
 		local r = { OnServerEvent = signal() }
@@ -382,7 +385,7 @@ function Fake.server(options)
 			LogCustomEvent = note("custom"), LogEconomyEvent = note("economy"),
 			LogOnboardingFunnelStepEvent = note("onboarding"), LogFunnelStepEvent = note("funnel"),
 		},
-		BadgeService = { AwardBadge = function(_, id, badge)
+		BadgeService = { AwardBadgeAsync = function(_, id, badge)
 			table.insert(server.badges, { id, badge })
 			return true
 		end, UserHasBadgeAsync = function()
@@ -422,6 +425,7 @@ end
 function Fake.join(server, id, name)
 	local p = Instance.new("Configuration") -- lune does not open up real Player objects
 	p.Name = name
+	Fake.names[id] = name
 	p.UserId, p.DisplayName = id, name
 	p.Parent = server.folder
 	server.events[p] = { count = {}, all = {} }
@@ -589,6 +593,17 @@ function Fake.padPress(client, key)
 end
 
 -- presses a visible button on this client by its text or name
+function Fake.finds(client, label)
+	for button in pressed do
+		local alive, here = pcall(function()
+			return button:IsDescendantOf(client.gui) and button.Visible and button.Text == label
+		end)
+		if alive and here then
+			return button
+		end
+	end
+	return nil
+end
 function Fake.press(client, label)
 	for button, fn in pressed do
 		local alive, here = pcall(function() -- buttons of closed pages are destroyed

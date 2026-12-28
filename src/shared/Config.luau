@@ -12,6 +12,8 @@ Config.Match = {
 	FinishGrace = 40, -- once the first human finishes, others get this long
 	MaxRaceTime = 420,
 	Checkpoints = 12, -- per lap, checkpoint 1 is the finish line
+	JoinLapsLeft = 1, -- a bot's car can be taken over while it has at least this many laps to go
+	JoinDelay = 3, -- seconds to get ready before the wheel is yours
 }
 
 Config.Net = {
@@ -185,6 +187,32 @@ Config.Rewards = {
 	BestLapBonus = 20,
 	FirstRaceBonus = 60,
 	StartingScrap = 50,
+}
+
+-- Scrap for coming back each day; the last number repeats. A missed day starts over. Days change at 00:00 UTC.
+Config.Daily = { Rewards = { 20, 25, 30, 35, 40, 50, 75 } }
+
+-- Paste the badge ids from the Creator Hub over the zeros. A badge with Id 0 is skipped.
+-- Stat is a field of the saved profile.
+Config.Badges = {
+	{ Name = "First race", Id = 0, Stat = "races", AtLeast = 1 },
+	{ Name = "First win", Id = 0, Stat = "wins", AtLeast = 1 },
+	{ Name = "Ten wins", Id = 0, Stat = "wins", AtLeast = 10 },
+	{ Name = "Scrap thief", Id = 0, Stat = "steals", AtLeast = 25 },
+	{ Name = "Fast lap", Id = 0, Stat = "bestLap", AtMost = 48 },
+	{ Name = "Regular", Id = 0, Stat = "dailyStreak", AtLeast = 7 },
+}
+
+Config.Boards = {
+	WinsStore = "ScrapRacersWins_v1",
+	LapsStore = "ScrapRacersBestLap_v1",
+	Size = 10,
+	RefreshEvery = 90,
+}
+
+Config.Tutorial = {
+	StepTime = 45, -- a lesson that is not finished by then makes way for the next
+	NitroTime = 0.6, -- how long nitro must burn
 }
 
 Config.Shop = {

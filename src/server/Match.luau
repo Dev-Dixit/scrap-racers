@@ -65,6 +65,7 @@ function Match.new(entrants, options)
 			bot = Bot.new(entrant.style or Config.BotStyles[5], options.random),
 			position = i,
 			lat = lat,
+			driven = 0, -- race time with a player at the wheel
 		})
 	end
 	for _, spot in Track.Spots do
@@ -85,10 +86,71 @@ end
 function Match:toBot(key)
 	for _, car in self.cars do
 		if car.human and car.key == key then
+			car.was = key
+			car.kept = { steals = car.steals, bestLap = car.racer.bestLap }
 			car.human, car.key, car.getInput = false, nil, nil
-			self.emit({ type = "Roster" })
+			self.emit({ type = "Roster", car = car.id, name = car.name, human = false })
 		end
 	end
+end
+
+-- The car a late joiner would get, or nil: the one they left, or a bot's from the middle of the field.
+function Match:freeCar(key)
+	if self.phase == "Done" or self.firstHumanFinish then
+		return nil
+	end
+	local limit = (Config.Match.Laps - Config.Match.JoinLapsLeft) * Track.Length
+	local list = {}
+	for _, car in self.cars do
+		local free = not car.human and not car.reserved and not car.racer.finishTime
+		if car.was == key then
+			return free and car or nil
+		elseif free and not car.was and car.state.dist < limit then
+			table.insert(list, car)
+		end
+	end
+	table.sort(list, function(a, b)
+		return a.position < b.position
+	end)
+	return list[math.ceil(#list / 2)]
+end
+
+-- A player takes the wheel. entrant: { name, key, paint, trail, getInput }
+function Match:takeOver(car, entrant)
+	local kept = car.was == entrant.key and car.kept or {}
+	car.reserved, car.was, car.kept = nil, nil, nil
+	car.human, car.key, car.name, car.getInput = true, entrant.key, entrant.name, entrant.getInput
+	car.steals, car.racer.bestLap = kept.steals or 0, kept.bestLap
+	car.mixedLap = self.phase == "Race" -- a bot drove part of this lap
+	car.pace = 1
+	self.emit({
+		type = "Roster", car = car.id, name = car.name, human = true, key = car.key,
+		paint = entrant.paint, trail = entrant.trail, steals = car.steals, best = car.racer.bestLap,
+	})
+end
+
+-- How much of the race so far a player has driven this car, 0..1.
+function Match:share(car)
+	local total = car.racer.finishTime or self.raceTime
+	local share = total > 0 and car.driven / total or 1
+	return share > 0.97 and 1 or share
+end
+
+-- Everything somebody who opens the race now needs to know.
+function Match:picture()
+	local picture = { cars = {}, gone = {}, drops = {} }
+	for i, car in self.cars do
+		local r = car.racer
+		picture.cars[i] = { lap = r.lap, best = r.bestLap, steals = car.steals, finishTime = r.finishTime, place = r.finishTime and car.position or nil }
+	end
+	for id, p in self.pickups do
+		if p.part then
+			table.insert(picture.drops, { id = id, part = p.part, x = p.x, y = p.y, z = p.z })
+		elseif not p.active then
+			table.insert(picture.gone, id)
+		end
+	end
+	return picture
 end
 
 function Match:setParts(car)
@@ -308,9 +370,14 @@ end
 
 function Match:updateRules()
 	for _, car in self.cars do
+		local best = car.racer.bestLap
 		local event = RaceRules.update(car.racer, car.state.dist, self.raceTime, Track.Length)
+		local mixed = car.mixedLap and (event == "lap" or event == "finish")
+		if mixed then
+			car.racer.bestLap, car.mixedLap = best, nil
+		end
 		if event == "lap" then
-			self.emit({ type = "Lap", car = car.id, lap = car.racer.lap, time = car.racer.lastLap })
+			self.emit({ type = "Lap", car = car.id, lap = car.racer.lap, time = car.racer.lastLap, mixed = mixed })
 		elseif event == "finish" then
 			if car.human and not self.firstHumanFinish then
 				self.firstHumanFinish = self.raceTime
@@ -371,6 +438,7 @@ function Match:step()
 	for _, car in self.cars do
 		if car.human and not car.racer.finishTime then
 			car.input = car.getInput and car.getInput() or IDLE
+			car.driven += DT
 		else
 			if car.human and car.getInput then
 				car.getInput()
