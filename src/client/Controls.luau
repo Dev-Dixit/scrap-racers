@@ -11,6 +11,9 @@ local touch = { left = false, right = false, brake = false, drift = false, nitro
 local keySteer = 0
 local resetWanted = false
 local gui
+local wanted = false -- a race is on, so touch buttons may show
+local device = "keyboard" -- or "gamepad", "touch"
+local listeners = {}
 
 local function down(...)
 	for _, key in { ... } do
@@ -25,9 +28,47 @@ local function padDown(key)
 	return UserInputService:IsGamepadButtonDown(Enum.UserInputType.Gamepad1, key)
 end
 
-function Controls.usesTouch()
-	return UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled and not UserInputService.GamepadEnabled
+-- "keyboard", "gamepad" or "touch": whatever the player used last
+function Controls.device()
+	return device
 end
+-- calls fn(device) now and whenever the player switches
+function Controls.onDevice(fn)
+	table.insert(listeners, fn)
+	fn(device)
+end
+
+local function guess(kind)
+	local name = kind and kind.Name or ""
+	if name:sub(1, 7) == "Gamepad" then
+		return "gamepad"
+	elseif name == "Touch" then
+		return "touch"
+	elseif name == "Keyboard" or name:sub(1, 5) == "Mouse" then
+		return UserInputService.KeyboardEnabled and "keyboard" or nil -- phones report taps as mouse too
+	end
+	return nil
+end
+local function start()
+	if UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled then
+		return "touch"
+	elseif UserInputService.GamepadEnabled and not UserInputService.KeyboardEnabled then
+		return "gamepad"
+	end
+	return "keyboard"
+end
+device = guess(UserInputService:GetLastInputType()) or start()
+
+UserInputService.LastInputTypeChanged:Connect(function(kind)
+	local new = guess(kind)
+	if new and new ~= device then
+		device = new
+		Controls.show(wanted)
+		for _, fn in listeners do
+			fn(device)
+		end
+	end
+end)
 
 UserInputService.InputBegan:Connect(function(item, handled)
 	if not handled and (item.KeyCode == K.R or item.KeyCode == K.ButtonY) then
@@ -134,7 +175,8 @@ end
 function Controls.layout() end
 
 function Controls.show(on)
-	gui.Enabled = on and Controls.usesTouch()
+	wanted = on
+	gui.Enabled = on and device == "touch"
 	Controls.release()
 end
 

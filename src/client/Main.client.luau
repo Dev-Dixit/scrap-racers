@@ -60,6 +60,10 @@ end
 fit()
 screens[1][1].Parent:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
 Scenery.build(Workspace)
+Controls.onDevice(function(device)
+	Hud.device(device)
+	Garage.device(device)
+end)
 
 -- the player's own buggy on the turntable
 local function refreshDisplay()
@@ -132,7 +136,7 @@ scene(true)
 
 local on = {}
 function on.Lobby(info)
-	Garage.lobby(info, player.DisplayName)
+	Garage.lobby(info, player.UserId)
 end
 function on.Profile(new)
 	profile = new
@@ -142,8 +146,11 @@ end
 function on.Saving(state)
 	Garage.saving(state)
 end
-function on.Shop(good, text)
+function on.Shop(good, text, bought)
 	Garage.message(good, text)
+	if bought then
+		Audio.play("BuyItem")
+	end
 end
 function on.Race(roster)
 	endRace()
@@ -153,6 +160,7 @@ function on.Race(roster)
 		display = nil
 	end
 	Garage.show(false)
+	Audio.music(nil)
 	scene(false)
 	race = Race.new(Workspace, roster, player.UserId, function(packet)
 		Net.Input:FireServer(packet)
@@ -217,7 +225,8 @@ RunService:BindToRenderStep("ScrapRacers", Enum.RenderPriority.Camera.Value, fun
 		display:setEffect("flame", profile ~= nil and profile.part == "Rocket" and clock % 4 < 0.5)
 	end
 	Scenery.update(clock, dt, camera, 0)
-	Audio.loop("LobbyMusic", 0.3)
+	Audio.music("LobbyMusic")
+	Audio.loop("CanyonAmbience", 0.5)
 end)
 
 if not player:GetAttribute("Loaded") then

@@ -33,5 +33,6 @@ Open the file in Roblox Studio and press Play. To save progress, publish the pla
     lune run tests/saves     crashes, two servers, outages, shutdown, pay at the finish
     lune run tests/driving   reset, falls and other physics rules
     lune run tests/layout    no overlaps and readable text on seven screen sizes, chat included
+    lune run tests/garage    namesakes, sounds and music, gamepad, switching devices
 
 `tests/fakeRoblox.luau` is the stand-in for Roblox that these run on.

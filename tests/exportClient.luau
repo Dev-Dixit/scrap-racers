@@ -16,7 +16,8 @@ for class, names in {
 end
 local services = {
 	TweenService = { Create = function() return { Play = function() end } end },
-	UserInputService = { InputBegan = signal, InputEnded = signal, TouchEnabled = true, KeyboardEnabled = false, GamepadEnabled = false },
+	UserInputService = { InputBegan = signal, InputEnded = signal, LastInputTypeChanged = signal, GetLastInputType = function() end, TouchEnabled = true, KeyboardEnabled = false, GamepadEnabled = false },
+	GuiService = {},
 	SoundService = env.Instance.new("Folder"),
 }
 env.TweenInfo = { new = function() end }
@@ -120,14 +121,15 @@ local Profile = g.require(g.server.Rules.Profile)
 local p = Profile.new()
 p.scrap, p.paints.Teal, p.paint, p.races, p.wins, p.steals, p.bestLap, p.parts.V8, p.part = 164, true, "Teal", 7, 2, 23, 51.37, true, "V8"
 Garage.setProfile(p)
-Garage.lobby({ phase = "Lobby", time = 18, players = { { name = "You", ready = true }, { name = "RivalKid", ready = false } } }, "You")
+Garage.lobby({ phase = "Lobby", time = 18, players = { { id = 9, name = "You", ready = true }, { id = 8, name = "RivalKid", ready = false } } }, 9)
 shoot("garage", { { gr, gs, Garage } }, 1280, 720)
 shoot("garage_phone", { { gr, gs, Garage } }, 844, 390)
 local roster = {}
 for i = 1, 8 do
 	roster[i] = { id = i, name = Config.BotNames[i], human = i == 1 }
 end
-Hud.show(true, roster, 1, false)
+Hud.show(true, roster, 1)
+Hud.device("keyboard")
 for i = 1, 8 do
 	local x, _, z = g.require(g.shared.Track).point(i * 300, 0)
 	Hud.dot(i, x, z)
@@ -139,7 +141,8 @@ Hud.feed("Clank knocked off Grit's Turbine", UI.Muted)
 Hud.feed("You sawed off Boltz's Magnet", UI.Good)
 Hud.news("KNOCKED OFF A MAGNET!", UI.Good)
 shoot("hud", { { hr, hs, Hud } }, 1280, 720)
-Hud.show(true, roster, 1, true)
+Hud.show(true, roster, 1)
+Hud.device("touch")
 shoot("phone", { { hr, hs, Hud }, { cr, cs, Controls } }, 844, 390)
 local rows = {}
 for i = 1, 8 do

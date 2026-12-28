@@ -75,7 +75,7 @@ local function sendLobby()
 	local list = {}
 	local seated = each(everyone)
 	for _, seat in seated do
-		table.insert(list, { name = seat.player.DisplayName, ready = seat.ready, racing = seat.racing })
+		table.insert(list, { id = seat.player.UserId, name = seat.player.DisplayName, ready = seat.ready, racing = seat.racing })
 	end
 	local message = {
 		phase = phase,
@@ -383,7 +383,7 @@ function actions.Buy(seat: Seat, kind: string, id: string)
 		return
 	end
 	local bought, message = Profile.buy(seat.profile, kind, id)
-	send(seat.player, "Shop", bought, message)
+	send(seat.player, "Shop", bought, message, bought)
 	if bought then
 		sendProfile(seat)
 	end

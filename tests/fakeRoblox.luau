@@ -241,8 +241,25 @@ for _, part in { tree.shared, tree.server, tree.client } do
 end
 Fake.tree = tree
 
-local function machine(services, extra)
+local function machine(services, extra, sounds)
 	local env, modules = table.clone(baseEnv), {}
+	if sounds then -- lune's Sound cannot play; this one remembers what it was told
+		env.Instance = { new = function(class)
+			if class ~= "Sound" then
+				return Instance.new(class)
+			end
+			local sound = { IsPlaying = false, plays = 0 }
+			function sound:Play()
+				self.IsPlaying = true
+				self.plays += 1
+				sounds[self.Name] = self
+			end
+			function sound:Stop()
+				self.IsPlaying = false
+			end
+			return sound
+		end }
+	end
 	env.typeof, env.Vector3, env.CFrame, env.Color3, env.Enum =
 		typeof, roblox.Vector3, roblox.CFrame, roblox.Color3, roblox.Enum
 	env.TweenInfo = { new = function() end }
@@ -520,7 +537,7 @@ function Fake.client(p, options)
 		Players = folder, ReplicatedStorage = { Shared = tree.shared, Net = client.remotes, WaitForChild = function(self, n)
 			return self[n]
 		end },
-		Workspace = client.workspace, SoundService = Instance.new("Folder"), Lighting = client.lighting,
+		Workspace = client.workspace, SoundService = {}, Lighting = client.lighting,
 		GuiService = client.guiService, UserInputService = client.input,
 		TextChatService = { FindFirstChildOfClass = function() return client.chat end },
 		RunService = { BindToRenderStep = function(_, _, _, fn)
@@ -539,31 +556,36 @@ function Fake.client(p, options)
 		end, GetInstanceRemovedSignal = function()
 			return quiet
 		end },
-	})
+	}, nil, client.sounds)
 	client.require, client.modules = req, modules
 	-- lune has no real screen; options.size is the usable area
 	req(tree.client.Widgets).screenSize = function()
 		return options.size or roblox.Vector2.new(1280, 662)
 	end
 	client.chat = {}
-	-- lune cannot play sounds: remember what was asked for instead
-	client.loops = {}
-	modules[tree.client.Audio] = { {
-		play = function(name)
-			client.sounds[name] = (client.sounds[name] or 0) + 1
-		end,
-		loop = function(name, volume)
-			client.loops[name] = volume > 0.01 and volume or nil
-		end,
-		stopLoops = function()
-			for _, name in { "Wind", "EngineLoop", "NitroLoop", "DriftLoop", "SawLoop" } do
-				client.loops[name] = nil
-			end
-		end,
-	} }
+	-- every empty slot gets a sound, so that tests can hear whether the code uses it
+	local Sounds = req(tree.shared.Sounds)
+	for name, id in Sounds do
+		Sounds[name] = id == "" and "rbxassetid://1" or id
+	end
+	function client.playing(name)
+		return client.sounds[name] ~= nil and client.sounds[name].IsPlaying
+	end
+	function client.played(name)
+		return client.sounds[name] and client.sounds[name].plays or 0
+	end
 	task.spawn(req, tree.client.Main)
 	attributeSignal:Fire()
 	return client
+end
+
+-- the player picks up a gamepad, touches the screen, ...
+function Fake.uses(client, kind)
+	client.lastInput = roblox.Enum.UserInputType[kind]
+	client.input.LastInputTypeChanged:Fire(client.lastInput)
+end
+function Fake.padPress(client, key)
+	client.input.InputBegan:Fire({ KeyCode = roblox.Enum.KeyCode[key], UserInputType = roblox.Enum.UserInputType.Gamepad1 }, false)
 end
 
 -- presses a visible button on this client by its text or name
@@ -578,6 +600,19 @@ function Fake.press(client, label)
 		end
 	end
 	return false
+end
+
+-- the first visible button on this client that a gamepad cannot reach, or nil
+function Fake.selectable(client)
+	for button in pressed do
+		local alive, bad = pcall(function()
+			return button:IsDescendantOf(client.gui) and not button.Selectable and button:FindFirstAncestorOfClass("ScreenGui").Enabled
+		end)
+		if alive and bad then
+			return button
+		end
+	end
+	return nil
 end
 
 function Fake.run(seconds, each)

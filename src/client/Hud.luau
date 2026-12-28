@@ -166,14 +166,21 @@ function Hud.feed(text, color)
 	end
 end
 
-function Hud.show(on, roster, myId, touch)
+local HINTS = {
+	keyboard = "WASD drive    SPACE drift    SHIFT nitro    R reset    Ram rivals to steal parts!",
+	gamepad = "RT drive    LT brake    RB drift    A nitro    Y reset    Ram rivals to steal parts!",
+	touch = "Hold DRIFT in bends.\nRam rivals to steal parts!",
+}
+function Hud.device(device)
+	e.speedBox.Visible = device ~= "touch"
+	e.keysText.Text = HINTS[device]
+end
+
+function Hud.show(on, roster, myId)
 	e.gui.Enabled = on
 	if not on then
 		return
 	end
-	e.speedBox.Visible = not touch
-	e.keysText.Text = touch and "Hold DRIFT in bends.\nRam rivals to steal parts!"
-		or "WASD drive    SPACE drift    SHIFT nitro    R reset    Ram rivals to steal parts!"
 	e.loadout = nil
 	for _, dot in e.dots do
 		dot:Destroy()

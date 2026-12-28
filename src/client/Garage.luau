@@ -1,6 +1,8 @@
 -- The garage: shop, waiting list and the race button. Also the results screen.
 
+local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
 local Shared = ReplicatedStorage.Shared
 local Config = require(Shared.Config)
 local PartCatalog = require(Shared.PartCatalog)
@@ -17,6 +19,8 @@ local profile
 local tab = "Paint"
 local ready = false
 local tiles = {}
+local order = {} -- the tiles' buttons, as shown
+local pad = false -- a gamepad is in use
 
 local TABS = { { "Paint", "PAINT" }, { "Trail", "TRAILS" }, { "Part", "PARTS" } }
 local FIELD = { Paint = { "paints", "paint" }, Trail = { "trails", "trail" }, Part = { "parts", "part" } }
@@ -53,6 +57,41 @@ local function refreshTiles()
 	e.record.Text = `{profile.races} races   {profile.wins} wins   {profile.steals} parts stolen   best lap {UI.time(profile.bestLap)}`
 end
 
+local function refreshHint()
+	e.hint.Text = pad and "LB / RB pages     A choose     X race"
+		or tab == "Part" and "Start every race with one part already bolted on."
+		or "Looks only. Rivals will still ram you."
+end
+
+-- Gamepad: shows the selection box in the garage only. In a race A is nitro and must not press buttons.
+local function focus()
+	local open = pad and e.gui.Enabled and not e.results.Visible
+	if not open then
+		GuiService.SelectedObject = nil
+	elseif not GuiService.SelectedObject or not GuiService.SelectedObject:IsDescendantOf(e.gui) then
+		GuiService.SelectedObject = order[1] or e.go
+	end
+end
+
+-- Ways through the garage: tabs on top, tiles below, the race button to the right of everything.
+local function link(columns)
+	local first = e.tabs[tab]
+	for i, button in order do
+		local last = i % columns == 0 or i == #order
+		button.NextSelectionLeft = (i - 1) % columns > 0 and order[i - 1] or nil
+		button.NextSelectionRight = last and e.go or order[i + 1]
+		button.NextSelectionUp = i <= columns and first or order[i - columns]
+		button.NextSelectionDown = order[i + columns]
+	end
+	for i, t in TABS do
+		local button = e.tabs[t[1]]
+		button.NextSelectionLeft = TABS[i - 1] and e.tabs[TABS[i - 1][1]] or nil
+		button.NextSelectionRight = TABS[i + 1] and e.tabs[TABS[i + 1][1]] or e.go
+		button.NextSelectionDown = order[1]
+	end
+	e.go.NextSelectionLeft = order[1] or first
+end
+
 local function openTab(kind)
 	tab = kind
 	for name, button in e.tabs do
@@ -68,13 +107,15 @@ local function openTab(kind)
 	-- parts have a line of explanation and need wider tiles
 	e.cells.CellSize = kind == "Part" and UDim2.fromOffset(188, 142) or UDim2.fromOffset(122, 112)
 	e.grid.CanvasPosition = Vector2.zero
-	e.hint.Text = kind == "Part" and "Start every race with one part already bolted on." or "Looks only. Rivals will still ram you."
+	refreshHint()
+	table.clear(order)
 	for i, item in itemsFor(kind) do
 		local tile = { price = item.Price }
 		local button = UI.button({ LayoutOrder = i, BackgroundColor3 = UI.Raised, Parent = e.grid }, function()
 			Audio.play("Click")
 			act(tile.owned and "Equip" or "Buy", kind, item.Id)
 		end)
+		order[i] = button
 		tile.stroke = UI.stroke(UI.Edge, 2)
 		tile.stroke.Parent = button
 		if item.Part then
@@ -92,6 +133,46 @@ local function openTab(kind)
 		tiles[item.Id] = tile
 	end
 	refreshTiles()
+	link(kind == "Part" and 2 or 3)
+	if pad and e.gui.Enabled then
+		GuiService.SelectedObject = order[1]
+	end
+end
+
+local function race()
+	if e.locked or not e.gui.Enabled or e.results.Visible then
+		return
+	end
+	Audio.play("Click")
+	act("Ready", not ready)
+end
+
+local function turnPage(by)
+	for i, t in TABS do
+		if t[1] == tab then
+			Audio.play("Click")
+			openTab(TABS[(i - 1 + by) % #TABS + 1][1])
+			return
+		end
+	end
+end
+UserInputService.InputBegan:Connect(function(item, handled)
+	if handled or not e.gui or not e.gui.Enabled or e.results.Visible then
+		return
+	end
+	if item.KeyCode == Enum.KeyCode.ButtonX then
+		race()
+	elseif item.KeyCode == Enum.KeyCode.ButtonL1 then
+		turnPage(-1)
+	elseif item.KeyCode == Enum.KeyCode.ButtonR1 then
+		turnPage(1)
+	end
+end)
+
+function Garage.device(device)
+	pad = device == "gamepad"
+	refreshHint()
+	focus()
 end
 
 function Garage.mount(parent, send)
@@ -128,13 +209,7 @@ function Garage.mount(parent, send)
 	e.go = UI.button({
 		AnchorPoint = V2(1, 1), Position = U(1, -24, 1, -24), Size = UDim2.fromOffset(290, 82), Font = UI.Big, TextSize = 52,
 		Text = "RACE!", BackgroundColor3 = UI.Accent, TextColor3 = UI.Plate, Parent = root,
-	}, function()
-		if e.locked then
-			return
-		end
-		Audio.play("Click")
-		act("Ready", not ready)
-	end)
+	}, race)
 	UI.stroke(UI.Gold, 3).Parent = e.go
 
 	-- results
@@ -195,7 +270,7 @@ function Garage.message(good, text)
 	e.message.TextColor3 = good and UI.Good or UI.Bad
 end
 
-function Garage.lobby(info, myName)
+function Garage.lobby(info, myId)
 	for _, child in e.list:GetChildren() do
 		if child.Name == "Row" then
 			child:Destroy()
@@ -204,7 +279,7 @@ function Garage.lobby(info, myName)
 	ready = false
 	local mine = 0
 	for i, p in info.players do
-		if p.name == myName then
+		if p.id == myId then -- names are not unique
 			ready, mine = p.ready, i
 		end
 		label({
@@ -239,6 +314,7 @@ function Garage.show(on)
 		end
 	end
 	Garage.layout(e.compact)
+	focus()
 end
 
 function Garage.showResults(rows, reward, myKey)
@@ -248,6 +324,7 @@ function Garage.showResults(rows, reward, myKey)
 			child.Visible = child == e.results
 		end
 	end
+	focus()
 	e.table_:ClearAllChildren()
 	e.pay:ClearAllChildren()
 	local columns = { { 0, 40 }, { 44, 180 }, { 226, 90 }, { 318, 88 }, { 408, 52 } }

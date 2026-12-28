@@ -2,15 +2,13 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")
+local Config = require(ReplicatedStorage.Shared.Config)
 local Sounds = require(ReplicatedStorage.Shared.Sounds)
 
 local Audio = {}
 local made = {}
-
-local VOLUME = {
-	Wind = 0, RamHit = 0.6, CrusherSlam = 0.5, Land = 0.5, PickupPart = 0.5, Click = 0.5, CountdownBeep = 0.9, Respawn = 0.4,
-	EngineLoop = 0.35, NitroLoop = 0.5, DriftLoop = 0.4, SawLoop = 0.35, LobbyMusic = 0.3, RaceMusic = 0.3, CanyonAmbience = 0.25,
-}
+local VOLUME = Config.Volume
+local MUSIC = { "LobbyMusic", "RaceMusic" }
 
 local function get(name)
 	local sound = made[name]
@@ -19,7 +17,7 @@ local function get(name)
 		if id and id ~= "" then
 			sound = Instance.new("Sound")
 			sound.Name = name
-			sound.SoundId = id
+			sound.SoundId = type(id) == "number" and "rbxassetid://" .. id or id
 			sound.Volume = VOLUME[name] or 0.5
 			sound.Parent = SoundService
 		else
@@ -30,6 +28,7 @@ local function get(name)
 	return sound
 end
 
+-- volume is a share of the one in Config
 function Audio.play(name, volume, speed)
 	local sound = get(name)
 	if sound then
@@ -40,26 +39,34 @@ function Audio.play(name, volume, speed)
 	end
 end
 
--- keeps a loop running at this level; zero stops it
+-- keeps a loop running at this share of its volume; zero stops it
 function Audio.loop(name, volume, speed)
 	local sound = get(name)
 	if not sound then
 		return
 	end
-	if volume <= 0.01 then
+	if volume <= 0.02 then
 		if sound.IsPlaying then
 			sound:Stop()
 		end
 		return
 	end
 	sound.Looped = true
-	sound.Volume = volume
+	sound.Volume = (VOLUME[name] or 0.5) * volume
 	sound.PlaybackSpeed = speed or 1
 	if not sound.IsPlaying then
 		sound:Play()
 	end
 end
 
+-- one piece of music at a time; the other one stops even if this slot is empty
+function Audio.music(name)
+	for _, other in MUSIC do
+		Audio.loop(other, other == name and 1 or 0)
+	end
+end
+
+-- everything that belongs to a moving car
 function Audio.stopLoops()
 	for _, name in { "Wind", "EngineLoop", "NitroLoop", "DriftLoop", "SawLoop" } do
 		Audio.loop(name, 0)

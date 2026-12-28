@@ -47,7 +47,7 @@ function Race.new(parent, roster, myKey, sendInput)
 	self.folder.Parent = parent
 	self.predict = Predict.new(self.me)
 	Pickups.start(self.folder)
-	Hud.show(true, roster, self.me, Controls.usesTouch())
+	Hud.show(true, roster, self.me)
 	Controls.show(true)
 	return self
 end
@@ -213,7 +213,7 @@ function Race:update(dt, camera)
 
 	-- cars
 	local frame, yaw = CF(), 0
-	local ahead = 1
+	local ahead, saw = 1, 0
 	for _, car in predict.cars do
 		local s, model = car.state, self.models[car.id]
 		local f, y = self:frame(car, alpha, dt)
@@ -221,6 +221,10 @@ function Race:update(dt, camera)
 			frame, yaw = f, y
 		elseif s.dist > mine.state.dist then
 			ahead += 1
+		end
+		if PartCatalog.stats(car.loadout).Saw and s.mode == 0 then
+			local far = math.sqrt((s.x - mine.state.x) ^ 2 + (s.z - mine.state.z) ^ 2)
+			saw = math.max(saw, 1 - far / Config.SawHearing)
 		end
 		local speed = CarSim.speed(s)
 		model:setLoadout(car.loadout)
@@ -272,10 +276,13 @@ function Race:update(dt, camera)
 
 	-- sounds that follow the car
 	local rush = math.clamp(speed / 130, 0, 1)
-	Audio.loop("Wind", rush * rush * 0.35, 0.8 + rush * 0.5)
-	Audio.loop("EngineLoop", 0.25 + rush * 0.2, 0.6 + rush * 1.3)
-	Audio.loop("NitroLoop", s.burning and 0.5 or 0)
-	Audio.loop("DriftLoop", s.drift ~= 0 and 0.4 or 0)
+	Audio.music("RaceMusic")
+	Audio.loop("CanyonAmbience", 1)
+	Audio.loop("Wind", rush * rush, 0.8 + rush * 0.5)
+	Audio.loop("EngineLoop", 0.55 + rush * 0.45, 0.6 + rush * 1.3)
+	Audio.loop("NitroLoop", s.burning and 1 or 0)
+	Audio.loop("DriftLoop", s.drift ~= 0 and 1 or 0)
+	Audio.loop("SawLoop", saw)
 	if s.grounded and self.flying and self.flying > 0.35 then
 		Audio.play("Land")
 		self.shake = math.max(self.shake, 0.6)

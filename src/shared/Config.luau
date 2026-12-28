@@ -256,6 +256,16 @@ Config.Look = {
 	ChatScale = 0.85, -- size of Roblox's chat window, so it fits between our panels
 }
 
+-- Loudness of every sound, 0..1. The sounds themselves are chosen in Sounds.luau.
+Config.Volume = {
+	Wind = 0.35, EngineLoop = 0.45, NitroLoop = 0.5, DriftLoop = 0.4, SawLoop = 0.35,
+	RamHit = 0.6, CrusherSlam = 0.5, Land = 0.5, PickupPart = 0.5, Respawn = 0.4,
+	CountdownBeep = 0.9, CountdownGo = 0.8, LapDing = 0.6, FinishFanfare = 0.7,
+	Click = 0.5, BuyItem = 0.6,
+	LobbyMusic = 0.3, RaceMusic = 0.3, CanyonAmbience = 0.25,
+}
+Config.SawHearing = 90 -- studs at which a rival's saw fades out
+
 Config.World = {
 	Seed = 7319,
 	Voxel = 4,
