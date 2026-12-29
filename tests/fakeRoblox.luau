@@ -262,6 +262,7 @@ local function machine(services, extra, sounds)
 	end
 	env.typeof, env.Vector3, env.CFrame, env.Color3, env.Enum =
 		typeof, roblox.Vector3, roblox.CFrame, roblox.Color3, roblox.Enum
+	env.NumberRange = roblox.NumberRange
 	env.TweenInfo = { new = function() end }
 	env.task = task
 	env.warn = function(...)

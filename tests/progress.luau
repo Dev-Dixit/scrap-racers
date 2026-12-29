@@ -84,7 +84,11 @@ H.test("buying: level first, then money; horns without a sound are not sold", fu
 	H.ok(Profile.equip(p, {}, "Topper", "None"))
 	H.ok(not Profile.equip(p, {}, "Finish", "Goldrush"), "not owned")
 	H.ok(not Profile.buy(p, "Fields", "x") and not Profile.equip(p, {}, "StartPartPrice", "V8"), "unknown kinds")
-	Sounds.HornBeep = ""
+	for name in Sounds do
+		if name:find("^Horn") then
+			Sounds[name] = ""
+		end
+	end
 	H.ok(not Profile.buy(p, "Horn", "Beep"))
 	H.eq(#Shop.items("Horn"), 0, "not even shown")
 	Sounds.HornBeep = "rbxassetid://1"

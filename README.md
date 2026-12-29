@@ -26,7 +26,7 @@ Open the file in Roblox Studio and press Play. To save progress, publish the pla
 - `src/shared` - tuning (`Config`), track maths, car physics, prediction, network packets
 - `src/server` - races, bots, rules, saving; `World/` builds the canyon
 - `src/client` - controls, camera, cars, effects, screens
-- `src/shared/Sounds.luau` - empty slots wait for your own sounds; `SOUNDS.md` says what each one needs
+- `src/shared/Sounds.luau` - every sound id; `SOUNDS.md` lists what each one is and where it is from
 
 ## Fill in before launch
 

@@ -407,12 +407,19 @@ Config.Look = {
 }
 
 -- Loudness of every sound, 0..1. The sounds themselves are chosen in Sounds.luau.
+-- Recordings differ a lot in loudness, so these even them out: 1 is the file as it is, 10 the most Roblox allows
 Config.Volume = {
-	Wind = 0.35, EngineLoop = 0.45, NitroLoop = 0.5, DriftLoop = 0.4, SawLoop = 0.35,
+	Wind = 0.35, EngineLoop = 0.7, NitroLoop = 1, DriftLoop = 0.4, SawLoop = 0.8,
 	RamHit = 0.6, CrusherSlam = 0.5, Land = 0.5, PickupPart = 0.5, Respawn = 0.4,
-	CountdownBeep = 0.9, CountdownGo = 0.8, LapDing = 0.6, FinishFanfare = 0.7,
-	Click = 0.5, BuyItem = 0.6,
-	LobbyMusic = 0.3, RaceMusic = 0.3, CanyonAmbience = 0.25,
+	CountdownBeep = 0.9, CountdownGo = 0.6, LapDing = 3, FinishFanfare = 0.4,
+	Click = 0.5, BuyItem = 1.2,
+	LobbyMusic = 0.3, RaceMusic = 0.3, CanyonAmbience = 4,
+	HornBeep = 0.8, HornBulb = 1.6, HornTruck = 0.6, HornBell = 0.8, HornGoat = 2.2, HornBugle = 3.2, HornTrain = 1.1, HornSiren = 0.3,
+}
+-- Seconds { from, to } of a recording that are played, for those with silence or several takes in them
+Config.SoundCut = {
+	DriftLoop = { 3.2, 5.8 }, SawLoop = { 1.3, 3.3 }, CountdownGo = { 0.1, 1.2 },
+	HornTruck = { 0.5, 2 }, HornBell = { 0.15, 4.5 }, HornBugle = { 0.3, 2.3 }, HornTrain = { 0.2, 2 }, HornSiren = { 0.6, 2.4 },
 }
 Config.SawHearing = 90 -- studs at which a rival's saw fades out
 
